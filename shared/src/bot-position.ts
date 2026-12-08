@@ -24,13 +24,22 @@ export function botFen(chess: Chess): string {
         for (const [type, count] of chess.getPocket(color))
             pocket += (color === Color.WHITE ? type : type.toLowerCase()).repeat(count);
     const castling = `${chess.whiteCastleShort ? "K" : ""}${chess.whiteCastleLong ? "Q" : ""}${chess.blackCastleShort ? "k" : ""}${chess.blackCastleLong ? "q" : ""}` || "-";
-    return `${ranks.join("/")}[${pocket}] ${chess.turn === Color.WHITE ? "w" : "b"} ${castling} ${chess.enPassantTarget ? squareName(chess.enPassantTarget) : "-"} 0 1`;
+    return `${ranks.join("/")}[${pocket}] ${chess.turn === Color.WHITE ? "w" : "b"} ${castling} ${chess.enPassantTarget ? squareName(chess.enPassantTarget) : "-"} 0 ${chess.fullmoveNumber}`;
 }
 
 export function moveUci(move: Move): string {
     if (move.to.loc !== "board") throw new Error("Invalid bot destination");
     const from = move.from.loc === "board" ? squareName(move.from) : `${move.from.type}@`;
     return from + squareName(move.to) + (move.promotion?.toLowerCase() ?? "");
+}
+
+/** Never let engine strength reduction discard a visible mate in one. */
+export function botImmediateMate(chess: Chess, legal: Map<string, Move>, rules: MoveRules): string | undefined {
+    for (const [uci, move] of legal) {
+        const after = chess.clone();
+        after.doMove(move, false, rules);
+        if (after.isCheckmate(rules)) return uci;
+    }
 }
 
 /** Constrain engine root moves to this app's legal moves, including real drops. */

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Chess, Color, PieceType, type Move } from "../../shared/src/chess";
-import { BOT_SKILLS, assignBotRoomHuman, configureBotRoom, fillBotSeats, submitBotRoomMove, validBotOptions } from "../../shared/src/bots";
+import { BOT_DEPTHS, assignBotRoomHuman, configureBotRoom, fillBotSeats, submitBotRoomMove, validBotOptions } from "../../shared/src/bots";
 import { botFen, botLegalMoves } from "../../shared/src/bot-position";
 import { Player, PlayerStatus } from "../../shared/src/player";
 import { Room, Team } from "../../shared/src/room";
@@ -119,7 +119,7 @@ test("bot captures go to one teammate and drops use only that board's pocket", (
 });
 
 test("nine presets and untrusted setup/move inputs are bounded", () => {
-    assert.equal(new Set(BOT_SKILLS).size, 9);
+    assert.equal(new Set(BOT_DEPTHS).size, 9);
     for (const input of [null, {}, { boards: 8, level: 1 }, { boards: 2, level: 0 }, { boards: 3, level: 1.5 }])
         assert.equal(validBotOptions(input), false);
     assert.equal(validBotOptions({ boards: 3, level: 9 }), true);

@@ -209,20 +209,18 @@ function updateUIPlayerSlot(
         `#${side}-info-${boardID}`,
     ) as HTMLElement;
     const humanSeat = gs.room.kind !== "bot" || isHumanBotSeat(gs.room, boardID, color);
+    const inLobby = gs.room.status === RoomStatus.LOBBY;
+    const assignedInLobby = inLobby && getMatchInstance(boardID).isPlayerAssigned(color);
+    const ownSeat = player?.id === gs.player.id;
 
     playerInfo.classList.toggle(
         "open-player-seat",
-        humanSeat && (!player || player.isBot) && gs.room.status === RoomStatus.LOBBY,
+        humanSeat && (!player || player.isBot) && inLobby,
     );
     playerInfo.dataset.color = String(color);
     playerInfo.classList.toggle(
         "own-player-seat",
-        Boolean(
-            player &&
-                player.id === gs.player.id &&
-                gs.room.kind !== "bot" &&
-                gs.room.status === RoomStatus.LOBBY,
-        ),
+        ownSeat && gs.room.kind !== "bot" && inLobby,
     );
 
     playerInfo.onclick = null;
@@ -240,8 +238,7 @@ function updateUIPlayerSlot(
     }
 
     const canHostAssign =
-        gs.room.hostID === gs.player.id &&
-        gs.room.status === RoomStatus.LOBBY && humanSeat;
+        gs.room.hostID === gs.player.id && inLobby && humanSeat;
     if (canHostAssign && dropZone) {
         dropZone.ondragover = (event) => {
             if (!event.dataTransfer?.types.includes("application/x-player-id"))
@@ -262,31 +259,31 @@ function updateUIPlayerSlot(
         };
     }
 
-    if (
-        gs.room.kind !== "bot" &&
-        player?.id === gs.player.id &&
-        gs.room.status === RoomStatus.LOBBY
-    ) {
-        playerInfo.onclick = () => {
-            gs.game.send("leave-board", boardID, color);
-        };
+    const leaveSeat = () => gs.game.send("leave-board", boardID, color, player?.id);
+    const canClearAssignment = assignedInLobby && (ownSeat || canHostAssign);
+    if (ownSeat && gs.room.kind !== "bot" && inLobby) {
+        playerInfo.onclick = leaveSeat;
+    }
+    if (playerInfo.onclick && !canClearAssignment) {
         playerInfo.onkeydown = (event) => {
             if (event.key === "Enter" || event.key === " ") {
                 event.preventDefault();
-                gs.game.send("leave-board", boardID, color);
+                leaveSeat();
             }
         };
         playerInfo.setAttribute("role", "button");
         playerInfo.setAttribute("tabindex", "0");
     }
 
-    updatePlayerName(boardID, side, player);
+    updatePlayerName(boardID, side, player, assignedInLobby, canClearAssignment ? leaveSeat : undefined);
 }
 
 function updatePlayerName(
     boardID: number,
     side: "top" | "bottom",
     player: Player | undefined,
+    assigned: boolean,
+    clearAssignment: (() => void) | undefined,
 ): void {
     const name = document.querySelector(`#${side}-name-${boardID}`) as
         | HTMLElement
@@ -294,6 +291,27 @@ function updatePlayerName(
     if (!name) return;
 
     name.hidden = !player;
+    name.classList.toggle("assigned-player-seat", assigned);
+    name.classList.toggle("clearable-player-seat", Boolean(clearAssignment));
+    name.onclick = clearAssignment ?? null;
+    name.onkeydown = null;
+    name.removeAttribute("role");
+    name.removeAttribute("tabindex");
+    name.removeAttribute("aria-label");
+    name.removeAttribute("title");
+    if (clearAssignment && player) {
+        const label = `Clear seat assignment for ${getPlayerDisplayName(player)}`;
+        name.setAttribute("role", "button");
+        name.setAttribute("tabindex", "0");
+        name.setAttribute("aria-label", label);
+        name.title = label;
+        name.onkeydown = (event) => {
+            if (event.key === "Enter" || event.key === " ") {
+                event.preventDefault();
+                clearAssignment();
+            }
+        };
+    }
     const nameText = name.querySelector(".player-plaque-name");
     const badges = name.querySelector(".player-plaque-badges");
     if (!nameText || !badges) return;
@@ -323,8 +341,6 @@ function updatePlayerName(
         );
         badges.append(disconnected);
     }
-
-    name.style.color = "var(--text)";
 }
 
 // UI Update Functions - Time

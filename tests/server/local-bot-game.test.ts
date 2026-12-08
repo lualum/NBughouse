@@ -47,6 +47,12 @@ test("solo setup, moves, bot confirmations and resignation work without any sock
     await Promise.resolve();
     assert.equal(replica.game.matches[1].blackPlayer?.id, onlinePlayer.id);
     assert.equal(replica.game.matches[0].whitePlayer?.id, onlinePlayer.id);
+    assert.equal(replica.game.matches[1].isPlayerAssigned(Color.BLACK), true);
+    connection.send("assign-player-board", onlinePlayer.id, 0, Color.WHITE);
+    connection.send("leave-board", 1, Color.BLACK, onlinePlayer.id);
+    await Promise.resolve();
+    assert.equal(replica.game.matches[0].isPlayerAssigned(Color.WHITE), true);
+    assert.equal(replica.game.matches[1].isPlayerAssigned(Color.BLACK), false);
     connection.send("start-room");
     await Promise.resolve();
     assert.equal(replica.status, RoomStatus.PLAYING);

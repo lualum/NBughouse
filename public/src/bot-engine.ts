@@ -1,4 +1,4 @@
-import { BOT_SKILLS } from "@shared/bots";
+import { BOT_DEPTHS } from "@shared/bots";
 import { getAssetPath } from "./app-paths";
 
 export class BotEngine {
@@ -8,8 +8,6 @@ export class BotEngine {
     private disposed = false;
 
     constructor() {
-        if (!globalThis.crossOriginIsolated || typeof SharedArrayBuffer === "undefined")
-            throw new Error("Bot play needs cross-origin isolation. Open the game on its main host with COOP/COEP headers enabled.");
         this.worker = new Worker(getAssetPath("engine/bot-worker.js"));
         this.worker.onmessage = event => {
             if (event.data.error) this.fail(new Error(event.data.error));
@@ -21,40 +19,20 @@ export class BotEngine {
                 pending.resolve(line);
             }
         };
-        this.worker.onerror = () => this.fail(new Error("Fairy-Stockfish could not start. Please reload and try again."));
+        this.worker.onerror = () => this.fail(new Error("Sjeng could not start. Please reload and try again."));
         this.ready = this.initialize();
     }
 
     private waitFor(matches: (line: string) => boolean, timeout = 15_000): Promise<string> {
         if (this.disposed) return Promise.reject(new Error("Bot engine stopped."));
         return new Promise((resolve, reject) => {
-            const timer = setTimeout(() => this.fail(new Error("Fairy-Stockfish timed out.")), timeout);
+            const timer = setTimeout(() => this.fail(new Error("Sjeng timed out.")), timeout);
             this.waiting = { matches, resolve, reject, timer };
         });
     }
 
-    private command(command: string): void { this.worker.postMessage(command); }
-
     private async initialize(): Promise<void> {
         await this.waitFor(line => line === "worker-ready");
-        let bughouse = false;
-        let skills = false;
-        const initialized = this.waitFor(line => {
-            if (line.startsWith("option name UCI_Variant") && line.includes("bughouse")) bughouse = true;
-            if (line.startsWith("option name Skill Level") && line.includes("min -20")) skills = true;
-            return line === "uciok";
-        });
-        this.command("uci");
-        await initialized;
-        if (!bughouse || !skills) throw new Error("This engine build does not support the required bughouse levels.");
-        this.command("setoption name UCI_Variant value bughouse");
-        this.command("setoption name Use NNUE value false");
-        this.command("setoption name Threads value 1");
-        this.command("setoption name Hash value 16");
-        this.command("setoption name UCI_LimitStrength value false");
-        const ready = this.waitFor(line => line === "readyok");
-        this.command("isready");
-        await ready;
     }
 
     async load(): Promise<void> { await this.ready; }
@@ -62,16 +40,21 @@ export class BotEngine {
     async search(fen: string, level: number, moves: string[], timeBudget = Infinity): Promise<string> {
         await this.ready;
         if (this.disposed) throw new Error("Bot engine stopped.");
-        this.command(`setoption name Skill Level value ${BOT_SKILLS[level - 1]}`);
-        this.command(`position fen ${fen}`);
+        const depth = BOT_DEPTHS[level - 1];
+        if (depth === undefined) throw new Error("Invalid Sjeng difficulty level.");
+        if (!moves.length) throw new Error("Sjeng needs at least one legal move.");
+        if (moves.length === 1) return moves[0];
         const best = this.waitFor(line => line.startsWith("bestmove "), 5_000);
         // One search at a time, with a short budget to leave room for other boards.
-        const movetime = Math.max(1, Math.floor(Math.min(level === 9 ? 250 : 100, timeBudget)));
-        this.command(`go movetime ${movetime} searchmoves ${moves.join(" ")}`);
-        return (await best).split(/\s+/)[1];
+        const milliseconds = Math.max(1, Math.floor(Math.min(300, timeBudget)));
+        this.worker.postMessage({ type: "search", fen, depth, moves, milliseconds });
+        const move = (await best).split(/\s+/)[1];
+        if (!moves.includes(move)) throw new Error("Sjeng returned an unsupported move.");
+        return move;
     }
 
-    stopSearch(): void { if (!this.disposed) this.command("stop"); }
+    // Searches are bounded inside WASM. The host discards stale results by generation.
+    stopSearch(): void {}
 
     private fail(error: Error): void {
         if (this.waiting) {

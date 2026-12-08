@@ -108,10 +108,6 @@ export const soundThemes: readonly SoundThemeOption[] = [
             capture: "Capture.mp3",
             check: "Check.mp3",
             lowTime: "LowTime.mp3",
-            defeat: "Defeat.mp3",
-            draw: "Draw.mp3",
-            victory: "Victory.mp3",
-            newChallenge: "NewChallenge.mp3",
         },
     },
     {
@@ -122,10 +118,6 @@ export const soundThemes: readonly SoundThemeOption[] = [
             capture: "Capture.mp3",
             check: "Check.mp3",
             lowTime: "LowTime.mp3",
-            defeat: "Defeat.mp3",
-            draw: "Draw.mp3",
-            victory: "Victory.mp3",
-            newChallenge: "NewChallenge.mp3",
         },
     },
     {
@@ -136,10 +128,6 @@ export const soundThemes: readonly SoundThemeOption[] = [
             capture: "Capture.mp3",
             check: "Check.mp3",
             lowTime: "LowTime.mp3",
-            defeat: "Defeat.mp3",
-            draw: "Draw.mp3",
-            victory: "Victory.mp3",
-            newChallenge: "NewChallenge.mp3",
         },
     },
     {
@@ -150,10 +138,6 @@ export const soundThemes: readonly SoundThemeOption[] = [
             capture: "Capture.mp3",
             check: "Check.mp3",
             lowTime: "LowTime.mp3",
-            defeat: "Defeat.mp3",
-            draw: "Draw.mp3",
-            victory: "Victory.mp3",
-            newChallenge: "NewChallenge.mp3",
         },
     },
     {
@@ -164,10 +148,6 @@ export const soundThemes: readonly SoundThemeOption[] = [
             capture: "Capture.mp3",
             check: "Check.mp3",
             lowTime: "LowTime.mp3",
-            defeat: "Defeat.mp3",
-            draw: "Draw.mp3",
-            victory: "Victory.mp3",
-            newChallenge: "NewChallenge.mp3",
         },
     },
     {
@@ -178,10 +158,6 @@ export const soundThemes: readonly SoundThemeOption[] = [
             capture: "Capture.mp3",
             check: "Check.mp3",
             lowTime: "LowTime.mp3",
-            defeat: "Defeat.mp3",
-            draw: "Draw.mp3",
-            victory: "Victory.mp3",
-            newChallenge: "NewChallenge.mp3",
         },
     },
     {
@@ -193,10 +169,6 @@ export const soundThemes: readonly SoundThemeOption[] = [
             check: "Check.mp3",
             castle: "Castles.mp3",
             lowTime: "LowTime.mp3",
-            defeat: "Defeat.mp3",
-            draw: "Draw.mp3",
-            victory: "Victory.mp3",
-            newChallenge: "NewChallenge.mp3",
         },
     },
     {
@@ -207,10 +179,6 @@ export const soundThemes: readonly SoundThemeOption[] = [
             capture: "Capture.mp3",
             check: "Check.mp3",
             lowTime: "LowTime.mp3",
-            defeat: "Defeat.mp3",
-            draw: "Draw.mp3",
-            victory: "Victory.mp3",
-            newChallenge: "NewChallenge.mp3",
         },
     },
 ];
@@ -229,7 +197,7 @@ export class Settings {
     showLegalMoves = true;
     messageGrouping = false;
     dualBoardUI = true;
-    pieceAnimationSpeed = 1;
+    pieceAnimationSpeed = 0;
 
     constructor() {
         this.load();
@@ -291,7 +259,7 @@ export class Settings {
             typeof this.pieceAnimationSpeed !== "number" ||
             !Number.isFinite(this.pieceAnimationSpeed)
         )
-            this.pieceAnimationSpeed = 1;
+            this.pieceAnimationSpeed = 0;
         this.pieceAnimationSpeed = Math.min(
             3,
             Math.max(0, this.pieceAnimationSpeed),

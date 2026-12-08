@@ -57,7 +57,13 @@ export function openLocalBotGame(session: LocalSession, options: BotOptions): vo
         else if (event === "send-chat" && typeof args[0] === "string")
             publish("p-sent-chat", player.id, args[0]);
         else if (event === "leave-board" && room.status === RoomStatus.LOBBY) {
-            room.removePlayerFromBoards(player.id);
+            const [boardID, color, expectedPlayerID] = args as [number, Color, string?];
+            if (!Number.isInteger(boardID) || (color !== Color.WHITE && color !== Color.BLACK)) return;
+            const match = room.game.matches[boardID];
+            const seatedPlayer = match?.getPlayer(color);
+            if (!match || seatedPlayer?.id !== player.id ||
+                (expectedPlayerID !== undefined && expectedPlayerID !== seatedPlayer.id)) return;
+            match.removePlayer(color);
             fillBotSeats(room);
             snapshot();
         } else if (event === "join-board" && room.status === RoomStatus.LOBBY) {

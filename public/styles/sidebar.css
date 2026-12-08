@@ -187,6 +187,8 @@
 }
 
 .player-item {
+   -webkit-user-select: none;
+   user-select: none;
    --player-color: var(--surface);
 
    display: flex;

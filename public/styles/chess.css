@@ -193,6 +193,7 @@
    height: var(--plaque-height);
    max-width: calc(100% - (var(--square-size) * 0.32));
    overflow: hidden;
+   color: var(--text);
    font-weight: var(--font-weight-bold);
    font-size: calc(var(--square-size) * 0.28);
    line-height: 1;
@@ -202,12 +203,25 @@
    text-align: center;
    white-space: nowrap;
    pointer-events: none;
+   -webkit-user-select: none;
+   user-select: none;
 }
 
 .player-plaque-name {
    min-width: 0;
    overflow: hidden;
    text-overflow: ellipsis;
+}
+
+.assigned-player-seat .player-plaque-name {
+   text-decoration: underline;
+   text-decoration-thickness: 0.12em;
+   text-underline-offset: 0.12em;
+}
+
+.player-name-plaque.clearable-player-seat {
+   pointer-events: auto;
+   cursor: pointer;
 }
 
 .player-plaque-badges {
@@ -364,8 +378,8 @@
 
 .square.legal-move:not(.has-piece)::after {
    transition:
-      width var(--piece-animation-duration, 300ms) cubic-bezier(0.2, 0, 0, 1),
-      height var(--piece-animation-duration, 300ms) cubic-bezier(0.2, 0, 0, 1);
+      width var(--piece-animation-duration, 0ms) cubic-bezier(0.2, 0, 0, 1),
+      height var(--piece-animation-duration, 0ms) cubic-bezier(0.2, 0, 0, 1);
 }
 
 .square.legal-move:hover::after {
@@ -379,7 +393,7 @@
    background-color: transparent;
    width: 90%;
    height: 90%;
-   transition: border-width var(--piece-animation-duration, 300ms) cubic-bezier(0.2, 0, 0, 1);
+   transition: border-width var(--piece-animation-duration, 0ms) cubic-bezier(0.2, 0, 0, 1);
 }
 
 .square.legal-move.has-piece:hover::after {

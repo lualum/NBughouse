@@ -303,7 +303,7 @@ function readPixelValue(value: string): number {
 
 function updateBoardLayout(): void {
     const gameArea = document.querySelector("#game-area") as HTMLDivElement;
-    const matches = gameArea.querySelectorAll(".match-container");
+    const matches = gameArea.querySelectorAll<HTMLElement>(".match-container");
     const boardCount = matches.length;
     if (boardCount === 0) return;
 
@@ -311,11 +311,16 @@ function updateBoardLayout(): void {
         gs.room?.status === RoomStatus.PLAYING &&
         gs.settings.dualBoardUI &&
         boardCount === 2;
+    const controlledBoardIDs = useDualBoardUI ? getControlledBoardIDs() : [];
+    const primaryBoardID = useDualBoardUI
+        ? dualBoardPrimaryID ?? getPrimaryBoardID(controlledBoardIDs)
+        : undefined;
     const previousBounds = new Map<HTMLElement, DOMRect>();
     if (gameArea.classList.contains("dual-board-ui") !== useDualBoardUI) {
-        for (const match of matches) {
-            const element = match as HTMLElement;
-            if (useDualBoardUI)
+        const preservesBoardOrder =
+            primaryBoardID === Number(matches[0].dataset.boardID);
+        for (const element of matches) {
+            if (useDualBoardUI && preservesBoardOrder)
                 previousBounds.set(element, element.getBoundingClientRect());
             boardLayoutAnimations.get(element)?.cancel();
         }
@@ -373,16 +378,9 @@ function updateBoardLayout(): void {
     }
 
     gameArea.classList.toggle("dual-board-ui", useDualBoardUI);
+    dualBoardPrimaryID = primaryBoardID;
 
     if (useDualBoardUI) {
-        const controlledBoardIDs = getControlledBoardIDs();
-        const preferredPrimaryID = getPreferredPrimaryBoardID(
-            controlledBoardIDs,
-        );
-        if (dualBoardPrimaryID === undefined) {
-            dualBoardPrimaryID = preferredPrimaryID ?? 0;
-        }
-
         // Only emphasize a board when this player controls exactly one of
         // them. Spectators control neither board, so both boards should get
         // the same amount of space.
@@ -398,8 +396,7 @@ function updateBoardLayout(): void {
         gameArea.style.gridTemplateColumns = "auto auto";
         for (const match of matches) {
             const element = match as HTMLElement;
-            const isPrimary =
-                Number(element.dataset.boardID) === dualBoardPrimaryID;
+            const isPrimary = Number(element.dataset.boardID) === primaryBoardID;
             const width = normalWidth * (isPrimary ? 1 : secondaryScale);
             element.style.order = isPrimary ? "0" : "1";
             element.style.width = `${width}px`;
@@ -408,7 +405,6 @@ function updateBoardLayout(): void {
             element.style.setProperty("--square-size", `${width / 8}px`);
         }
     } else {
-        dualBoardPrimaryID = undefined;
         gameArea.style.gridTemplateColumns = `repeat(${bestCols}, auto)`;
 
         for (const match of matches) {
@@ -428,8 +424,7 @@ function updateBoardLayout(): void {
 function animateBoardLayout(previousBounds: Map<HTMLElement, DOMRect>): void {
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
 
-    // Keep each board visually at its old position and size, then move it
-    // into the new layout. This also animates changes to the board order.
+    // Move each board from its previous position and size into the new layout.
     for (const [element, before] of previousBounds) {
         const after = element.getBoundingClientRect();
         if (!before.width || !before.height || !after.width || !after.height)
@@ -478,34 +473,19 @@ function getControlledBoardIDs(): number[] {
         .filter((boardID): boardID is number => boardID !== undefined);
 }
 
-function getPreferredPrimaryBoardID(
-    controlledBoardIDs: number[],
-): number | undefined {
-    if (controlledBoardIDs.length === 1) return controlledBoardIDs[0];
-    if (controlledBoardIDs.length < 2 || !gs.player) return undefined;
-
-    const whiteBoardID = gs.room.game.matches.findIndex(
-        (match) => match.whitePlayer?.id === gs.player.id,
-    );
-    return whiteBoardID >= 0 ? whiteBoardID : controlledBoardIDs[0];
+function getPrimaryBoardID(controlledBoardIDs: number[]): number {
+    return controlledBoardIDs.length === 1 ? controlledBoardIDs[0] : 0;
 }
 
 export function refreshDualBoardLayout(): void {
     if (gridMode) updateBoardLayout();
 }
 
-function lockDualBoardOrderForGame(): void {
-    const controlledBoardIDs = getControlledBoardIDs();
-    const preferredPrimaryID = getPreferredPrimaryBoardID(controlledBoardIDs);
-    if (preferredPrimaryID !== undefined)
-        dualBoardPrimaryID = preferredPrimaryID;
-}
-
 // MARK: Start/End Game UI
 
 export function startGameUI(): void {
     clearLatestWinners();
-    lockDualBoardOrderForGame();
+    dualBoardPrimaryID = getPrimaryBoardID(getControlledBoardIDs());
     startSidebarGameUI();
 
     let topBottomDelta = 0;

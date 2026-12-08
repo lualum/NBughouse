@@ -41,7 +41,7 @@ const shouldUseDevClient =
 const publicPath = hasBuiltClient ? prodPublicPath : devPublicPath;
 const sharedSrcPath = path.resolve(repoRoot, "shared/src");
 
-// The pinned Fairy-Stockfish WASM build uses shared memory inside its worker.
+// Keep isolation available for browser inference runtimes that use shared memory.
 app.use((_request, response, next) => {
     response.setHeader("Cross-Origin-Opener-Policy", "same-origin");
     response.setHeader("Cross-Origin-Embedder-Policy", "require-corp");

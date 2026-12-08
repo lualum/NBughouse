@@ -3,7 +3,8 @@ import { Player, PlayerStatus } from "./player";
 import { Room, RoomStatus, Team } from "./room";
 import type { GameConfig } from "./config";
 
-export const BOT_SKILLS = [-20, -15, -10, -5, 0, 5, 10, 15, 20] as const;
+// Sjeng's native maximum search depth (the XBoard sd control).
+export const BOT_DEPTHS = [1, 2, 3, 4, 5, 6, 7, 8, 9] as const;
 
 export interface BotOptions {
     boards: 2 | 3;
@@ -48,12 +49,12 @@ export function assignBotRoomHuman(room: Room, playerID: string, boardID: number
         !player || player.isBot || player.status === PlayerStatus.DISCONNECTED ||
         !isHumanBotSeat(room, boardID, color)) return false;
     player.status = PlayerStatus.CONNECTED;
-    room.game.matches[boardID].setPlayer(player, color);
+    room.game.matches[boardID].setPlayer(player, color, true);
     fillBotSeats(room);
     return true;
 }
 
-/** Replace solo/manual seats with a balanced random split when a human joins. */
+/** Redistribute unassigned seats when a human joins. */
 export function randomizeBotRoomHumans(room: Room, random: () => number = Math.random): void {
     if (room.kind !== "bot" || room.status !== RoomStatus.LOBBY) return;
     const humans = [...room.players.values()].filter(player =>
@@ -62,14 +63,25 @@ export function randomizeBotRoomHumans(room: Room, random: () => number = Math.r
         const target = Math.floor(random() * (index + 1));
         [humans[index], humans[target]] = [humans[target], humans[index]];
     }
-    const seatedHumans = humans.slice(0, room.game.matches.length);
+    const assignedIDs = new Set<string>();
+    const openSeats = room.game.matches.flatMap(match => {
+        const color = match.getTeam(Color.WHITE) === Team.RED ? Color.WHITE : Color.BLACK;
+        const player = match.getPlayer(color);
+        if (player && player.status === PlayerStatus.CONNECTED && match.isPlayerAssigned(color)) {
+            assignedIDs.add(player.id);
+            return [];
+        }
+        return [{ match, color }];
+    });
+    humans.sort((a, b) => Number(assignedIDs.has(a.id)) - Number(assignedIDs.has(b.id)));
+    const seatedHumans = humans.slice(0, openSeats.length);
     let board = 0;
     for (const [index, player] of seatedHumans.entries()) {
-        const count = Math.floor(room.game.matches.length / seatedHumans.length) +
-            (index < room.game.matches.length % seatedHumans.length ? 1 : 0);
+        const count = Math.floor(openSeats.length / seatedHumans.length) +
+            (index < openSeats.length % seatedHumans.length ? 1 : 0);
         for (let offset = 0; offset < count; offset++) {
-            const match = room.game.matches[board++];
-            match.setPlayer(player, match.getTeam(Color.WHITE) === Team.RED ? Color.WHITE : Color.BLACK);
+            const { match, color } = openSeats[board++];
+            match.setPlayer(player, color);
         }
     }
     fillBotSeats(room);

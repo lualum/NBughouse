@@ -106,3 +106,70 @@ test("the first returning player becomes host after everyone disconnects", (t) =
     assert.equal(room.hostID, host.id);
     assert.ok(broadcasts.some((event) => event.name === "room-host-updated" && event.args[0] === host.id));
 });
+
+test("manual seat assignments survive game starts and can be cleared by the host", (t) => {
+    const broadcasts: Event[] = [];
+    t.mock.method(io, "to", () => ({
+        emit: (name: string, ...args: unknown[]) => broadcasts.push({ name, args }),
+    }));
+    t.mock.method(Math, "random", () => 0);
+    const room = new Room("TEST");
+    const host = new Player("host");
+    const friend = new Player("friend");
+    const other = new Player("other");
+    for (const player of [host, friend, other, new Player("fourth")])
+        room.addPlayer(player);
+    room.updateConfig({ matchNum: 2 });
+    const [first, second] = room.game.matches;
+    const hostConnection = socketFor(room, host, broadcasts);
+    const otherConnection = socketFor(room, other, broadcasts);
+
+    // A player can be assigned across teams from an automatic seat.
+    first.setPlayer(friend, Color.BLACK);
+    hostConnection.trigger("assign-player-board", friend.id, 1, Color.BLACK);
+    assert.equal(first.blackPlayer, undefined);
+    assert.equal(second.blackPlayer, friend);
+    assert.equal(second.isPlayerAssigned(Color.BLACK), true);
+    assert.equal(Room.deserialize(room.serialize()).game.matches[1].isPlayerAssigned(Color.BLACK), true);
+
+    otherConnection.trigger("leave-board", 1, Color.BLACK, friend.id);
+    assert.equal(second.blackPlayer, friend);
+    hostConnection.trigger("start-room");
+    assert.equal(room.status, RoomStatus.PLAYING);
+    assert.equal(second.blackPlayer, friend);
+    assert.equal(new Set(room.game.matches.flatMap(match =>
+        [match.whitePlayer?.id, match.blackPlayer?.id],
+    )).size, 4);
+    assert.equal(first.isPlayerAssigned(Color.WHITE), false);
+    assert.equal(first.isPlayerAssigned(Color.BLACK), false);
+
+    room.endRoom();
+    hostConnection.trigger("start-room");
+    assert.equal(second.blackPlayer, friend);
+    room.endRoom();
+    hostConnection.trigger("leave-board", 1, Color.BLACK, friend.id);
+    assert.equal(second.blackPlayer, undefined);
+    assert.equal(second.isPlayerAssigned(Color.BLACK), false);
+    assert.deepEqual(broadcasts.at(-1), { name: "p-left-board", args: [1, Color.BLACK] });
+    hostConnection.trigger("start-room");
+    assert.equal(room.status, RoomStatus.PLAYING);
+    assert.equal(second.isPlayerAssigned(Color.BLACK), false);
+});
+
+test("manual mode fills the opposing team when only one side has assigned seats", () => {
+    const room = new Room("TEST");
+    const host = new Player("host");
+    const friend = new Player("friend");
+    room.addPlayer(host);
+    room.addPlayer(friend);
+    room.updateConfig({ matchNum: 3, playerAssignment: "manual" });
+    room.game.matches[0].setPlayer(host, Color.WHITE, true);
+    room.game.matches[1].setPlayer(friend, Color.BLACK);
+
+    assert.equal(room.tryStartRoom(), true);
+    assert.deepEqual(room.game.matches.map(match => [match.whitePlayer?.id, match.blackPlayer?.id]), [
+        [host.id, friend.id],
+        [friend.id, host.id],
+        [host.id, friend.id],
+    ]);
+});

@@ -1,5 +1,5 @@
 import { sanitizeChatMessage } from "@shared/chat";
-import { Color, type Move, positionsEqual } from "@shared/chess";
+import { Color, type Move } from "@shared/chess";
 import { Player, sanitizePlayerName, type PlayerStatus } from "@shared/player";
 import {
     Room,
@@ -28,8 +28,11 @@ import { updateRoomSettingsUI } from "./room-settings-ui";
 import { showError, showMenuScreen } from "./menu-ui";
 import {
     clearLastMoves,
+    clearMoveQueue,
+    movesEqual,
+    refreshMoveQueues,
+    rejectQueuedMove,
     rememberLastMove,
-    submitQueuedMove,
 } from "./chess-ui";
 import {
     areClientClocksEnabled,
@@ -45,11 +48,13 @@ import {
 import { gs } from "./session";
 import { playSound } from "./sound-ui";
 import { updateURL } from "./url";
+import { botTimingTracker } from "./bot-timing-state";
 
 export function initGameSocket(): void {
     gs.game.on("joined-room", (raw: SerializedRoom) => {
         const room = Room.deserialize(raw);
 
+        clearLastMoves();
         gs.room = room;
         resetLowTimeWarnings();
 
@@ -85,7 +90,9 @@ export function initGameSocket(): void {
     });
 
     gs.game.on("room-host-updated", (hostID: string | undefined) => {
+        const hostChanged = gs.room.hostID !== hostID;
         gs.room.hostID = hostID;
+        if (hostChanged) updateUIAllPlayers();
         updateUIPlayerList();
         updateRoomSettingsUI();
         updateStartButton();
@@ -127,7 +134,7 @@ export function initGameSocket(): void {
 
             if (!player) return;
 
-            gs.room.game.matches[boardID].setPlayer(player, color);
+            gs.room.game.matches[boardID].setPlayer(player, color, true);
             updateUIPlayers(boardID);
             updateUIPlayerList();
             updateUIAllChat();
@@ -137,6 +144,7 @@ export function initGameSocket(): void {
 
     gs.game.on("p-left-board", (boardID: number, color: Color) => {
         gs.room.game.matches[boardID].removePlayer(color);
+        refreshMoveQueues();
         updateUIPlayers(boardID);
         updateUIPlayerList();
         updateUIAllChat();
@@ -185,6 +193,8 @@ export function initGameSocket(): void {
         startTimeUpdates();
     });
 
+    gs.game.on("move-board-rejected", rejectQueuedMove);
+
     gs.game.on(
         "p-moved-board",
         (boardID: number, move: Move, newTime: number) => {
@@ -193,51 +203,30 @@ export function initGameSocket(): void {
 
             if (areClientClocksEnabled()) currentMatch.updateTime(newTime);
 
-            if (
-                (rules.turnless || rules.duck) &&
-                currentMatch.queued.moves[0] &&
-                movesEqual(currentMatch.queued.moves[0], move)
-            )
-                currentMatch.queued.moves.shift();
-            else if (
-                !rules.turnless && !rules.duck &&
-                currentMatch.queued.color === currentMatch.chess.turn
-            )
-                currentMatch.queued.moves.shift();
+            const queuedMove = currentMatch.queued.moves[0];
+            if (queuedMove && (rules.turnless || rules.duck ||
+                currentMatch.queued.color === currentMatch.chess.turn)) {
+                if (movesEqual(queuedMove, move)) currentMatch.queued.moves.shift();
+                else if (!rules.turnless && !rules.duck) clearMoveQueue(boardID);
+            }
 
             rememberLastMove(boardID, move);
             gs.room.game.doMove(boardID, move, newTime);
             gs.room.revision++;
+            if (gs.room.kind === "bot") botTimingTracker.moved(gs.room,boardID,move,Date.now());
 
-            for (const match of gs.room.game.matches) {
-                if (match.queued.moves.length === 0) continue;
-                if (
-                    !match.chess.isLegal(
-                        match.queued.moves[0],
-                        rules.turnless
-                            ? false
-                            : match.queued.color !== match.chess.turn,
-                        rules,
-                    )
-                )
-                    match.queued.moves.length = 0;
+            if (rules.turnless || rules.duck) {
+                for (const match of gs.room.game.matches) {
+                    const next = match.queued.moves[0];
+                    if (next && !match.chess.isLegal(next, false, rules))
+                        match.queued.moves.length = 0;
+                }
             }
 
             if (areClientClocksEnabled()) currentMatch.updateTime(Date.now());
+            refreshMoveQueues();
             updateUITime();
             updateUIAllBoards();
-
-            if (
-                !rules.turnless && !rules.duck &&
-                currentMatch.queued.moves[0] &&
-                currentMatch.chess.isLegal(
-                    currentMatch.queued.moves[0],
-                    false,
-                    gs.room.game.getMoveRules(),
-                )
-            ) {
-                submitQueuedMove(boardID);
-            }
         },
     );
 
@@ -303,13 +292,4 @@ function getLocalPlayerTeam(): Team | undefined {
             return match.getTeam(Color.BLACK);
     }
     return undefined;
-}
-
-function movesEqual(first: Move, second: Move): boolean {
-    return (
-        positionsEqual(first.from, second.from) &&
-        positionsEqual(first.to, second.to) &&
-        first.promotion === second.promotion &&
-        first.captureRecipient === second.captureRecipient
-    );
 }

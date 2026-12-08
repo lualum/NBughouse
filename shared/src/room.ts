@@ -34,6 +34,8 @@ export interface SerializedMatch {
     chess: SerializedChess;
     whitePlayer: Player | undefined;
     blackPlayer: Player | undefined;
+    whitePlayerAssigned?: boolean;
+    blackPlayerAssigned?: boolean;
     whiteTime: number;
     blackTime: number;
     queued: { moves: Move[]; color: Color };
@@ -137,14 +139,13 @@ export class Room {
     setGame(data: SerializedGame): void {
         this.game = Game.deserialize(data);
 
-        for (const match of this.game.matches) {
-            match.whitePlayer = match.whitePlayer
-                ? this.players.get(match.whitePlayer.id)
-                : undefined;
-            match.blackPlayer = match.blackPlayer
-                ? this.players.get(match.blackPlayer.id)
-                : undefined;
-        }
+        for (const match of this.game.matches)
+            for (const color of [Color.WHITE, Color.BLACK]) {
+                const seat = match.getPlayer(color);
+                const player = seat && this.players.get(seat.id);
+                if (player) match.setPlayer(player, color, match.isPlayerAssigned(color));
+                else match.removePlayer(color);
+            }
     }
 
     addPlayer(player: Player): void {
@@ -164,8 +165,8 @@ export class Room {
 
     removePlayerFromBoards(id: string): void {
         for (const match of this.game.matches) {
-            if (match.whitePlayer?.id === id) match.whitePlayer = undefined;
-            if (match.blackPlayer?.id === id) match.blackPlayer = undefined;
+            if (match.whitePlayer?.id === id) match.removePlayer(Color.WHITE);
+            if (match.blackPlayer?.id === id) match.removePlayer(Color.BLACK);
         }
     }
 
@@ -793,9 +794,8 @@ function resetMatchChess(
 
 /**
  * Randomly assigns available players to teams, trimming overfull rooms to the
- * available board seats. Players may cover multiple boards, but their
- * assignments are balanced within their team and always form one contiguous run
- * of board indexes.
+ * available board seats. Without manual assignments, each player's boards form
+ * one contiguous run of board indexes.
  */
 export function randomizeMatchPlayers(
     matches: Match[],
@@ -818,23 +818,78 @@ export function randomizeMatchPlayers(
             playersByID.set(match.blackPlayer.id, match.blackPlayer);
     }
 
-    const players = shuffle([...playersByID.values()], random).slice(
-        0,
-        matches.length * 2,
-    );
-    if (players.length < 2) return false;
+    const players = [...playersByID.values()];
+    const result = randomizeUnassignedSeats(matches, players, random);
+    if (result !== undefined) return result;
+
+    const seatedPlayers = shuffle(players, random).slice(0, matches.length * 2);
+    if (seatedPlayers.length < 2) return false;
 
     // A team cannot contain more players than it has board positions. Keeping
     // the team sizes as close as possible also minimizes assignment imbalance.
-    const smallerTeamSize = Math.floor(players.length / 2);
+    const smallerTeamSize = Math.floor(seatedPlayers.length / 2);
     const redCount =
         smallerTeamSize +
-        (players.length % 2 === 1 && random() < 0.5 ? 1 : 0);
-    const redPlayers = players.slice(0, redCount);
-    const bluePlayers = players.slice(redCount);
+        (seatedPlayers.length % 2 === 1 && random() < 0.5 ? 1 : 0);
+    const redPlayers = seatedPlayers.slice(0, redCount);
+    const bluePlayers = seatedPlayers.slice(redCount);
 
     assignTeamBoards(matches, Team.RED, redPlayers, random);
     assignTeamBoards(matches, Team.BLUE, bluePlayers, random);
+    return true;
+}
+
+function randomizeUnassignedSeats(
+    matches: Match[],
+    players: Player[],
+    random: () => number,
+): boolean | undefined {
+    const availableIDs = new Set(players.map((player) => player.id));
+    const assignedTeams = new Map<string, Team>();
+    const teams = [];
+    for (const team of [Team.RED, Team.BLUE]) {
+        const open: { match: Match; color: Color }[] = [];
+        const counts = new Map<Player, number>();
+        for (const match of matches) {
+            const color = match.getTeam(Color.WHITE) === team ? Color.WHITE : Color.BLACK;
+            const player = match.getPlayer(color);
+            if (player && availableIDs.has(player.id) && match.isPlayerAssigned(color)) {
+                const assignedTeam = assignedTeams.get(player.id);
+                if (assignedTeam && assignedTeam !== team) return false;
+                assignedTeams.set(player.id, team);
+                counts.set(player, (counts.get(player) ?? 0) + 1);
+            } else {
+                open.push({ match, color });
+            }
+        }
+        teams.push({ open, counts, newPlayers: 0 });
+    }
+    if (assignedTeams.size === 0) return undefined;
+
+    // Reserve a spot for each new player on the smaller team when there is room.
+    shuffle(teams, random);
+    for (const player of shuffle([...players], random)) {
+        if (assignedTeams.has(player.id)) continue;
+        const team = teams
+            .filter(({ open, newPlayers }) => newPlayers < open.length)
+            .sort((a, b) => a.counts.size - b.counts.size)[0];
+        if (!team) break;
+        team.counts.set(player, 0);
+        team.newPlayers++;
+    }
+    if (teams.some(({ counts }) => counts.size === 0)) return false;
+
+    // Players with fewer boards get first claim on the remaining spots.
+    for (const { open, counts } of teams) {
+        const candidates = shuffle([...counts.keys()], random);
+        for (const { match, color } of open) {
+            const player = candidates.reduce((least, candidate) =>
+                counts.get(candidate)! < counts.get(least)! ? candidate : least,
+            );
+            match.setPlayer(player, color);
+            counts.set(player, counts.get(player)! + 1);
+        }
+    }
     return true;
 }
 
@@ -852,6 +907,9 @@ export function fillEmptyMatchPlayers(
             .filter((player) => player.status === PlayerStatus.CONNECTED)
             .map((player) => [player.id, player]),
     );
+    const result = randomizeUnassignedSeats(matches, [...connectedByID.values()], random);
+    if (result !== undefined) return result;
+
     const teamByPlayerID = new Map<string, Team>();
 
     for (const match of matches) {
@@ -917,8 +975,9 @@ function setMatchPlayerTeam(
     team: Team,
     player: Player | undefined,
 ): void {
-    if ((team === Team.BLUE) === match.flipped) match.whitePlayer = player;
-    else match.blackPlayer = player;
+    const color = (team === Team.BLUE) === match.flipped ? Color.WHITE : Color.BLACK;
+    if (player) match.setPlayer(player, color);
+    else match.removePlayer(color);
 }
 
 function shuffle<T>(items: T[], random: () => number): T[] {
@@ -933,6 +992,8 @@ export class Match {
     chess: Chess;
     whitePlayer: Player | undefined;
     blackPlayer: Player | undefined;
+    private whitePlayerAssigned = false;
+    private blackPlayerAssigned = false;
     whiteTime: number;
     blackTime: number;
     queued: { moves: Move[]; color: Color };
@@ -955,6 +1016,8 @@ export class Match {
             chess: this.chess.serialize(),
             whitePlayer: this.whitePlayer,
             blackPlayer: this.blackPlayer,
+            whitePlayerAssigned: this.isPlayerAssigned(Color.WHITE),
+            blackPlayerAssigned: this.isPlayerAssigned(Color.BLACK),
             whiteTime: this.whiteTime,
             blackTime: this.blackTime,
             queued: this.queued,
@@ -968,6 +1031,8 @@ export class Match {
         match.chess = Chess.deserialize(data.chess);
         match.whitePlayer = data.whitePlayer;
         match.blackPlayer = data.blackPlayer;
+        match.whitePlayerAssigned = data.whitePlayerAssigned === true;
+        match.blackPlayerAssigned = data.blackPlayerAssigned === true;
         match.whiteTime = data.whiteTime;
         match.blackTime = data.blackTime;
         match.queued = data.queued;
@@ -990,14 +1055,30 @@ export class Match {
             : this.blackPlayer;
     }
 
-    setPlayer(player: Player, color: Color): void {
-        if (color) this.whitePlayer = player;
-        else this.blackPlayer = player;
+    isPlayerAssigned(color: Color): boolean {
+        return color === Color.WHITE
+            ? Boolean(this.whitePlayer && this.whitePlayerAssigned)
+            : Boolean(this.blackPlayer && this.blackPlayerAssigned);
+    }
+
+    setPlayer(player: Player, color: Color, assigned = false): void {
+        if (color === Color.WHITE) {
+            this.whitePlayer = player;
+            this.whitePlayerAssigned = assigned;
+        } else {
+            this.blackPlayer = player;
+            this.blackPlayerAssigned = assigned;
+        }
     }
 
     removePlayer(color: Color): void {
-        if (color) this.whitePlayer = undefined;
-        else this.blackPlayer = undefined;
+        if (color === Color.WHITE) {
+            this.whitePlayer = undefined;
+            this.whitePlayerAssigned = false;
+        } else {
+            this.blackPlayer = undefined;
+            this.blackPlayerAssigned = false;
+        }
     }
 
     updateTime(currentTime: number = Date.now()): void {

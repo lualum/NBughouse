@@ -18,6 +18,7 @@ import { getAssetPath } from "./app-paths";
 import { boardThemes } from "./settings";
 import { BoardPieceRenderer, type PieceTarget } from "./piece-motion";
 import { createIcon } from "./icons";
+import { getQueuedMoveAction } from "./move-queue";
 
 // MARK: Global Variables
 
@@ -41,7 +42,7 @@ let pendingPromotion:
     | undefined;
 
 let pendingCapture:
-    | { boardID: number; move: Move; premove: boolean; preview: boolean; cleanup: () => void }
+    | { boardID: number; move: Move; preview: boolean; cleanup: () => void }
     | undefined;
 
 interface BoardMarks {
@@ -63,6 +64,7 @@ const boardPieceRenderers = new Map<number, {
 }>();
 const visualMoves = new Map<number, { move: Move; suppressTravel: boolean }>();
 const cooldownRefreshTimers: Map<number, number> = new Map();
+const sentQueuedMoves = new WeakSet<Move>();
 
 interface BoardArrow {
     from: BoardPosition;
@@ -104,8 +106,9 @@ function clearManualAnnotations(matchIndex: number): void {
 function updateVisualChessState(matchIndex: number): void {
     const match = gs.room.game.matches[matchIndex];
     const chess = gs.room.game.getFinalChess(matchIndex);
+    const rules = gs.room.game.getMoveRules();
     if (pendingCapture?.boardID === matchIndex && pendingCapture.preview)
-        chess.doMove(pendingCapture.move, pendingCapture.premove, gs.room.game.getMoveRules());
+        chess.doMove(pendingCapture.move, false, rules);
     const previousState = visualChessStates.get(matchIndex);
 
     if (previousState && match.queued.moves.length === 0) {
@@ -136,14 +139,8 @@ function updateVisualChessState(matchIndex: number): void {
     };
 
     for (let index = 0; index < match.queued.moves.length; index++) {
-        const move = gs.room.game.matches[matchIndex].queued.moves[index];
-
-        if (
-            index === 0 &&
-            gs.room.game.matches[matchIndex].chess.turn ===
-                gs.room.game.matches[matchIndex].chess.getPiece(move.from)!
-                    .color
-        )
+        const move = match.queued.moves[index];
+        if (index === 0 && (sentQueuedMoves.has(move) || rules.turnless || rules.duck))
             continue;
 
         if (move.from.loc === "board")
@@ -351,15 +348,15 @@ function getSquareElement(id: number, pos: BoardPosition): HTMLElement {
     ) as HTMLDivElement;
 }
 
-function getPieceElement(id: number, pos: Position): HTMLElement {
+function getPieceElement(id: number, pos: Position): HTMLElement | null {
     if (pos.loc === "board") {
         const square = getSquareElement(id, pos);
-        return square.querySelector(".piece") as HTMLElement;
+        return square?.querySelector<HTMLElement>(".piece") ?? null;
     }
 
-    return document.querySelector(
+    return document.querySelector<HTMLElement>(
         `.piece[data-id="${id}"][data-loc="pocket"][data-type="${pos.type}"][data-color="${pos.color}"]`,
-    ) as HTMLElement;
+    );
 }
 
 // MARK: Element Creation
@@ -585,6 +582,7 @@ function cancelPromotion(): void {
     pendingPromotion = undefined;
     promotion.cleanup();
     promotion.onCancel();
+    refreshMoveQueues();
 }
 
 function closePromotionDialog(): void {
@@ -603,6 +601,7 @@ function holdPiece(mouseEvent: MouseEvent): void {
     dropSelectedPiece();
 
     const pieceImg = getPieceElement(selected.boardID, selected.pos);
+    if (!pieceImg) return;
 
     const dragImg = pieceImg.cloneNode(true) as HTMLElement;
 
@@ -621,7 +620,7 @@ function holdPiece(mouseEvent: MouseEvent): void {
 
     document.addEventListener("mousemove", handleMouseMove);
 
-    getPieceElement(selected.boardID, selected.pos).style.opacity = "0";
+    pieceImg.style.opacity = "0";
 }
 
 function dropSelectedPiece(): void {
@@ -630,7 +629,8 @@ function dropSelectedPiece(): void {
     selected.dragElement.remove();
     selected.dragElement = undefined;
 
-    getPieceElement(selected.boardID, selected.pos).style.opacity = "1";
+    const piece = getPieceElement(selected.boardID, selected.pos);
+    if (piece) piece.style.opacity = "1";
 
     document.removeEventListener("mousemove", handleMouseMove);
 }
@@ -675,9 +675,9 @@ function deselectPiece(): void {
 function showCaptureRecipientDialog(
     id: number,
     move: Move,
-    premove: boolean,
+    color: Color,
     suppressTravel: boolean,
-    onConfirm?: () => void,
+    onFinish?: (recipient?: number) => void,
 ): void {
     if (pendingCapture || move.to.loc !== "board") return;
     dropSelectedPiece();
@@ -687,9 +687,7 @@ function showCaptureRecipientDialog(
     const controls = document.createElement("div");
     controls.className = "capture-recipient-controls";
     dialog.append(controls);
-    const captureBoard = onConfirm ? gs.room.game.matches[id].chess : getVisualChess(id).chess;
-    const capturingPiece = captureBoard.getPiece(move.from);
-    const team = capturingPiece && gs.room.game.matches[id].getTeam(capturingPiece.color);
+    const team = gs.room.game.matches[id].getTeam(color);
     const positionDialog = () => {
         if (move.to.loc !== "board") return;
         const square = getSquareElement(id, move.to);
@@ -709,21 +707,16 @@ function showCaptureRecipientDialog(
         dialog.remove();
     };
     const finish = (recipient?: number) => {
-        pendingCapture = undefined;
-        cleanup();
-        if (recipient === undefined && onConfirm)
-            gs.room.game.matches[id].queued.moves.length = 0;
+        if (pendingCapture?.move !== move) return;
+        closeCaptureRecipientDialog();
+        if (onFinish) {
+            onFinish(recipient);
+            return;
+        }
         updateUIChess(id);
         if (recipient === undefined || gs.room.status !== RoomStatus.PLAYING) return;
         move.captureRecipient = recipient;
-        if (onConfirm) {
-            onConfirm();
-            return;
-        }
-        const board = getVisualChess(id).chess;
-        if (board.isLegal(move, premove, gs.room.game.getMoveRules()) &&
-            canUsePositionNow(id, move.from))
-            executeMove(id, move, premove, suppressTravel);
+        executeMove(id, move, suppressTravel);
     };
     for (const boardID of gs.room.game.getCaptureRecipientBoards(id)) {
         const side = boardID < id ? "left" : "right";
@@ -731,7 +724,7 @@ function showCaptureRecipientDialog(
         button.type = "button";
         button.className = `capture-recipient-${side}`;
         button.append(createIcon(side === "left" ? "arrow-left" : "arrow-right"));
-        const teammate = team && gs.room.game.matches[boardID].getPlayerTeam(team);
+        const teammate = gs.room.game.matches[boardID].getPlayerTeam(team);
         button.setAttribute("aria-label", `Give to ${side}${teammate ? ` (${teammate.name})` : ""}`);
         button.addEventListener("click", () => finish(boardID));
         controls.append(button);
@@ -745,8 +738,8 @@ function showCaptureRecipientDialog(
     });
     dialog.addEventListener("keydown", event => event.stopPropagation());
     pendingCapture = {
-        boardID: id, move, premove, cleanup,
-        preview: !gs.room.game.matches[id].queued.moves.includes(move),
+        boardID: id, move, cleanup,
+        preview: !onFinish,
     };
     deselectPiece();
     updateUIChess(id);
@@ -757,60 +750,133 @@ function showCaptureRecipientDialog(
     window.addEventListener("scroll", positionDialog, true);
 }
 
-export function submitQueuedMove(id: number): void {
+export function refreshMoveQueues(): void {
     const game = gs.room.game;
-    const match = game.matches[id];
-    const move = match.queued.moves[0];
-    if (!move || pendingCapture || gs.room.status !== RoomStatus.PLAYING) return;
-    const send = () => {
-        if (match.queued.moves[0] === move &&
-            match.chess.isLegal(move, false, game.getMoveRules()) &&
-            game.canMove(id, move))
-            gs.game.send("move-board", id, match.chess.turn, move);
-    };
-    if (game.config.pocketShare === "none" &&
-        move.captureRecipient === undefined &&
-        game.getCaptureRecipientBoards(id).length > 1 &&
-        game.getCapturedPiece(id, move)) {
-        showCaptureRecipientDialog(id, move, false, false, send);
-        return;
+    const rules = game.getMoveRules();
+    if (rules.turnless || rules.duck || gs.room.status !== RoomStatus.PLAYING) return;
+
+    let choice: { id: number; move: Move } | undefined;
+    for (const [id, match] of game.matches.entries()) {
+        const move = match.queued.moves[0];
+        if (!move || sentQueuedMoves.has(move)) continue;
+
+        switch (getQueuedMoveAction(game, id, gs.player.id)) {
+            case "discard":
+                clearMoveQueue(id);
+                updateUIChess(id);
+                break;
+            case "choose-recipient":
+                choice ??= { id, move };
+                break;
+            case "send":
+                if (pendingCapture?.move === move) closeCaptureRecipientDialog();
+                sentQueuedMoves.add(move);
+                gs.game.send("move-board", id, match.queued.color, move);
+                break;
+        }
     }
-    send();
+
+    if (!choice || pendingCapture || pendingPromotion) return;
+    chooseQueuedCaptureRecipient(choice.id, choice.move);
+}
+
+function chooseQueuedCaptureRecipient(id: number, move: Move): void {
+    const game = gs.room.game;
+    const queue = game.matches[id].queued;
+    showCaptureRecipientDialog(id, move, queue.color, false, recipient => {
+        if (gs.room.game !== game) return;
+        const index = queue.moves.indexOf(move);
+        if (index < 0) return;
+        if (recipient === undefined) queue.moves.length = index;
+        else move.captureRecipient = recipient;
+        refreshMoveQueues();
+        updateUIChess(id);
+    });
+}
+
+function closeCaptureRecipientDialog(): void {
+    pendingCapture?.cleanup();
+    pendingCapture = undefined;
+}
+
+export function clearMoveQueue(id: number): void {
+    const moves = gs.room.game.matches[id].queued.moves;
+    const visualMove = visualMoves.get(id);
+    if (visualMove && moves.includes(visualMove.move)) visualMoves.delete(id);
+    moves.length = 0;
+    if (pendingCapture?.boardID === id) closeCaptureRecipientDialog();
+}
+
+export function rejectQueuedMove(id: number, move: Move): void {
+    const head = gs.room?.game.matches[id]?.queued.moves[0];
+    if (!head || !sentQueuedMoves.has(head) || !movesEqual(head, move)) return;
+    clearMoveQueue(id);
+    refreshMoveQueues();
+    updateUIChess(id);
+}
+
+export function movesEqual(first: Move, second: Move): boolean {
+    return positionsEqual(first.from, second.from) &&
+        positionsEqual(first.to, second.to) &&
+        first.promotion === second.promotion &&
+        first.captureRecipient === second.captureRecipient;
+}
+
+function isPremove(id: number, chess: Chess, from: Position): boolean {
+    const rules = gs.room.game.getMoveRules();
+    return !rules.turnless && (chess.turn !== chess.getPiece(from)?.color ||
+        (!rules.duck && gs.room.game.matches[id].queued.moves.length > 0));
 }
 
 function executeMove(
     id: number,
     move: Move,
-    premove: boolean,
     suppressTravel = false,
 ): void {
+    const game = gs.room.game;
+    const match = game.matches[id];
     const board = getVisualChess(id).chess;
-    const rules = gs.room.game.getMoveRules();
-    if (rules.turnless) premove = false;
+    const rules = game.getMoveRules();
+    const piece = board.getPiece(move.from);
+    const premove = isPremove(id, board, move.from);
+    if (gs.room.status !== RoomStatus.PLAYING || !piece ||
+        match.getPlayer(piece.color)?.id !== gs.player.id ||
+        (premove && !gs.settings.premoves) ||
+        !board.isLegal(move, premove, rules) ||
+        !canUsePositionNow(id, move.from)) {
+        deselectPiece();
+        refreshMoveQueues();
+        return;
+    }
 
-    const captured = gs.room.game.config.pocketShare === "none" &&
-        move.captureRecipient === undefined
+    const usesMoveQueue = !rules.turnless && !rules.duck;
+    const captured = (!usesMoveQueue || premove) &&
+        game.config.pocketShare === "none" && move.captureRecipient === undefined
         ? board.clone().doMove(move, premove, rules).captured : undefined;
-    if (captured && !(rules.duck && captured.type === PieceType.KING)) {
-        const recipients = gs.room.game.getCaptureRecipientBoards(id);
+    const recipients = captured && captured.color !== piece.color &&
+        !(rules.duck && captured.type === PieceType.KING)
+        ? game.getCaptureRecipientBoards(id)
+        : [];
+    if (!usesMoveQueue && captured) {
         if (recipients.length > 1) {
-            showCaptureRecipientDialog(id, move, premove, suppressTravel);
+            showCaptureRecipientDialog(id, move, piece.color, suppressTravel);
             return;
         }
         move.captureRecipient = recipients[0];
     }
 
-    const color = board.getPiece(move.from)?.color ?? selected?.piece.color ?? board.turn;
-    if (!premove) gs.game.send("move-board", id, color, move);
-
-    gs.room.game.matches[id].queued.color = color;
-    gs.room.game.matches[id].queued.moves.push(move);
+    match.queued.color = piece.color;
+    match.queued.moves.push(move);
     visualMoves.set(id, { move, suppressTravel });
 
     playMoveSound(board.getLegalMoveType(move, premove, rules));
 
     dropSelectedPiece();
     selected = undefined;
+    if (usesMoveQueue) {
+        if (premove && recipients.length > 1) chooseQueuedCaptureRecipient(id, move);
+        refreshMoveQueues();
+    } else gs.game.send("move-board", id, piece.color, move);
     updateUIChess(id);
 }
 
@@ -824,8 +890,7 @@ function attemptMove(id: number, to: Position): boolean {
 
     const board = getVisualChess(id).chess;
     const rules = gs.room.game.getMoveRules();
-    const premove =
-        !rules.turnless && board.turn !== board.getPiece(move.from)?.color;
+    const premove = isPremove(id, board, move.from);
 
     if (rules.duck && premove) return false;
     if (premove && !gs.settings.premoves) return false;
@@ -840,7 +905,7 @@ function attemptMove(id: number, to: Position): boolean {
     ) {
         if (gs.settings.autoQueen) {
             move.promotion = PieceType.QUEEN;
-            executeMove(id, move, premove);
+            executeMove(id, move);
         } else {
             showPromotionDialog(
                 id,
@@ -848,7 +913,7 @@ function attemptMove(id: number, to: Position): boolean {
                 selected.piece.color,
                 (pieceType) => {
                     move.promotion = pieceType;
-                    executeMove(id, move, premove);
+                    executeMove(id, move);
                 },
                 deselectPiece,
             );
@@ -856,7 +921,7 @@ function attemptMove(id: number, to: Position): boolean {
         return true;
     }
 
-    executeMove(id, move, premove);
+    executeMove(id, move);
     return true;
 }
 
@@ -871,6 +936,14 @@ export function updateUIChess(id: number): void {
     );
 
     if (!boardElement) return;
+
+    if (selected?.boardID === id) {
+        const piece = chess.getPiece(selected.pos);
+        if (piece?.color !== selected.piece.color || piece?.type !== selected.piece.type) {
+            dropSelectedPiece();
+            selected = undefined;
+        }
+    }
 
     const duckPending = !!gs.room.game.getMoveRules().duck && chess.duckPending;
     const canPlaceDuck = duckPending && gs.room.status === RoomStatus.PLAYING &&
@@ -1177,14 +1250,11 @@ function updateAnnotations(id: number): void {
     if (pos.loc === "board") {
         annotateSquare(id, pos.row, pos.col, ["highlight"]);
     } else {
-        const pocketImg = getPieceElement(id, pos);
-        const pocketPiece = pocketImg.closest(".pocket-piece") as HTMLElement;
-        pocketPiece.classList.add("highlight");
+        getPieceElement(id, pos)?.closest(".pocket-piece")?.classList.add("highlight");
     }
 
     const rules = gs.room.game.getMoveRules();
-    const premove =
-        !rules.turnless && chess.getPiece(pos)?.color !== chess.turn;
+    const premove = isPremove(id, chess, pos);
 
     if (
         gs.settings.showLegalMoves &&
@@ -1331,8 +1401,10 @@ export function rememberLastMove(boardID: number, move: Move): void {
 }
 
 export function clearLastMoves(): void {
-    pendingCapture?.cleanup();
-    pendingCapture = undefined;
+    dropSelectedPiece();
+    selected = undefined;
+    rightDragStart = undefined;
+    closeCaptureRecipientDialog();
     lastMoves.clear();
     visualMoves.clear();
     for (const { renderer } of boardPieceRenderers.values()) renderer.clear();
@@ -1447,8 +1519,7 @@ function handleSquareMouseUp(event: MouseEvent): void {
 
     const board = getVisualChess(id).chess;
     const rules = gs.room.game.getMoveRules();
-    const premove =
-        !rules.turnless && board.turn !== board.getPiece(move.from)?.color;
+    const premove = isPremove(id, board, move.from);
     if (rules.duck && premove) {
         dropSelectedPiece();
         return;
@@ -1472,7 +1543,7 @@ function handleSquareMouseUp(event: MouseEvent): void {
         ) {
             if (gs.settings.autoQueen) {
                 move.promotion = PieceType.QUEEN;
-                executeMove(id, move, premove, true);
+                executeMove(id, move, true);
             } else {
                 showPromotionDialog(
                     id,
@@ -1480,7 +1551,7 @@ function handleSquareMouseUp(event: MouseEvent): void {
                     selected.piece.color,
                     (pieceType) => {
                         move.promotion = pieceType;
-                        executeMove(id, move, premove, true);
+                        executeMove(id, move, true);
                     },
                     deselectPiece,
                 );
@@ -1488,7 +1559,7 @@ function handleSquareMouseUp(event: MouseEvent): void {
             return;
         }
 
-        executeMove(id, move, premove, true);
+        executeMove(id, move, true);
     } else if (!selected.justSelected && positionsEqual(selected.pos, pos)) {
         deselectPiece();
     } else {
@@ -1501,8 +1572,10 @@ function handleSquareRightClick(event: MouseEvent): void {
 }
 
 function finishRightAnnotation(id: number, pos: BoardPosition): void {
-    if (gs.room.game.matches[id].queued.moves.length > 0) {
-        gs.room.game.matches[id].queued.moves = [];
+    const moves = gs.room.game.matches[id].queued.moves;
+    if (moves.length > 0) {
+        if (sentQueuedMoves.has(moves[0])) moves.length = 1;
+        else clearMoveQueue(id);
         resetMarks(id);
         updateUIChess(id);
     } else if (

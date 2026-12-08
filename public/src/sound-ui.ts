@@ -8,7 +8,10 @@ export function playSound(source: SoundName): void {
     const soundTheme =
         soundThemes.find((theme) => theme.id === gs.settings.soundTheme) ||
         soundThemes[0];
-    const file = soundTheme.sounds[source] || soundTheme.sounds.move;
+    // Unmapped cues are silent; only castling falls back to the move sound.
+    const file =
+        soundTheme.sounds[source] ||
+        (source === "castle" ? soundTheme.sounds.move : undefined);
     if (!file) return;
 
     const sound = new Audio(getAssetPath(`sound/${soundTheme.id}/${file}`));

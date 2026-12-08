@@ -156,16 +156,36 @@ host's browser runs the engine. If the host leaves, another connected human
 becomes host and takes over engine work. Backgrounding the host browser can slow
 bot play. Bot games do not count toward public completed-game totals.
 
-Bots use the bundled Fairy-Stockfish WASM engine. Difficulty controls engine
-strength independently of playing speed; levels are presets rather than
-calibrated Elo ratings. Bots adjust their pace to clock pressure and can briefly
-wait for a useful teammate capture or to avoid supplying an opponent's mating
-drop. Engine searches rotate across boards in one worker; no remote engine
-service or downloaded NNUE weights are used.
+Bots use the bundled Sjeng Free 11.2 WASM engine in solo and friends rooms.
+Difficulty **1–9** sets Sjeng's native maximum search depth (`sd`), independently
+of playing speed; these are depth limits, not calibrated Elo ratings or custom
+move weakening. Searches share a 300 ms ceiling to keep other boards responsive,
+so higher depths may stop early. A learned model determines move timing from board state,
+clock pressure and recent play. Engine searches rotate across boards in one
+worker; no remote engine service or downloaded NNUE weights are used.
 
-Bot play requires a secure browser context, such as HTTPS or localhost, and
-cross-origin isolation. See the hosting requirements below if the interface
-reports an engine setup error.
+The separate [Bughouse Player repository](https://github.com/lualum/bughouse-player) owns the learned move policy,
+human timing models, Python/PyTorch training, evaluation, and Kaggle jobs. It
+provides FICS BPGN preprocessing, calibrated speed levels, held-out evaluation,
+and ONNX CPU inference. The transformer clock model uses an eight-layer,
+256-dimensional attention encoder adapted for both bughouse boards. Web bots load model weights and sample
+human move-time distributions at all nine speed levels, independently of engine
+difficulty. Every turn, including forced replies, samples the full learned timing
+distribution without hand-tuned delays, complexity multipliers, or tactical waiting
+rules. Transformer inference runs in a worker. Existing v1 model assets stay usable
+during the rollout until validated GPU-trained transformer weights are installed.
+Three-board games use the mover and its selected recipient board
+as a two-board model input.
+
+For cross-repository Python/ONNX parity tests, install Bughouse Player alongside
+this checkout or set `BUGHOUSE_PLAYER_DIR` to its repository root. Set
+`BUGHOUSE_TIMING_PYTHON` to its Python interpreter and `BUGHOUSE_TIMING_MODEL_DIR`
+to a validated transformer artifact directory. Training data and run outputs
+belong in Bughouse Player; browser bot integration remains here.
+
+Sjeng runs in a single worker without shared memory. A secure browser context,
+such as HTTPS or localhost, is recommended; browser inference runtimes may also
+use the isolation headers described below.
 
 ## Run locally
 
@@ -294,7 +314,8 @@ backend for online multiplayer, room lookup, and statistics.
 does not currently include a Pages deployment workflow. For a GitHub project
 site, set `VITE_BASE_PATH=/<repo-name>/` and configure deployment separately.
 
-For browser bots, the frontend host must support a secure context and send:
+For browser inference runtimes that use shared memory, serve a secure context
+with these isolation headers (Sjeng itself does not require them):
 
 ```text
 Cross-Origin-Opener-Policy: same-origin
@@ -302,13 +323,13 @@ Cross-Origin-Embedder-Policy: require-corp
 ```
 
 Express, Vite development, and Vite preview already set these headers. GitHub
-Pages does not provide them by default; use the main deployment or another host
-that supplies them for bot play.
+Pages does not provide them by default; use a host that supplies them when the
+selected inference runtime requires shared memory.
 
 ## Credits
 
 Sounds and chess assets are credited to [Lichess](https://lichess.org).
-The bundled Fairy-Stockfish WASM engine is version 1.1.12 under GPL-3.0; its
-[source, package details, and license information](public/assets/engine/fairy-stockfish/README.md)
+The bundled Sjeng Free 11.2 WASM engine is under GPL-2.0-or-later; its
+[source, build details, and license information](public/assets/engine/sjeng/README.md)
 are included with the assets. The Duck icon is from Pictogrammers' Material
 Design Icons under [Apache-2.0](public/assets/img/duck-LICENSE.txt).

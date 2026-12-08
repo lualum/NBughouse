@@ -6,6 +6,7 @@ export interface SerializedChess {
     whitePocketCooldown?: number;
     blackPocketCooldown?: number;
     turn: Color;
+    fullmoveNumber?: number;
     duckPending?: boolean;
     whiteCastleShort: boolean;
     whiteCastleLong: boolean;
@@ -38,6 +39,7 @@ export class Chess {
     whitePocketCooldown: number = 0;
     blackPocketCooldown: number = 0;
     turn: Color = Color.WHITE;
+    fullmoveNumber = 1;
     /** The active player must place the duck before passing the turn. */
     duckPending = false;
     whiteCastleShort: boolean = true;
@@ -65,6 +67,7 @@ export class Chess {
         chess.whitePocketCooldown = this.whitePocketCooldown;
         chess.blackPocketCooldown = this.blackPocketCooldown;
         chess.turn = this.turn;
+        chess.fullmoveNumber = this.fullmoveNumber;
         chess.duckPending = this.duckPending;
         chess.whiteCastleShort = this.whiteCastleShort;
         chess.whiteCastleLong = this.whiteCastleLong;
@@ -95,6 +98,7 @@ export class Chess {
             whitePocketCooldown: this.whitePocketCooldown,
             blackPocketCooldown: this.blackPocketCooldown,
             turn: this.turn,
+            fullmoveNumber: this.fullmoveNumber,
             duckPending: this.duckPending,
             whiteCastleShort: this.whiteCastleShort,
             whiteCastleLong: this.whiteCastleLong,
@@ -125,6 +129,7 @@ export class Chess {
         chess.whitePocketCooldown = data.whitePocketCooldown ?? 0;
         chess.blackPocketCooldown = data.blackPocketCooldown ?? 0;
         chess.turn = data.turn;
+        chess.fullmoveNumber = data.fullmoveNumber ?? 1;
         chess.duckPending = data.duckPending ?? false;
         chess.whiteCastleShort = data.whiteCastleShort;
         chess.whiteCastleLong = data.whiteCastleLong;
@@ -149,6 +154,7 @@ export class Chess {
         this.whitePocketCooldown = 0;
         this.blackPocketCooldown = 0;
         this.turn = Color.WHITE;
+        this.fullmoveNumber = 1;
         this.duckPending = false;
         this.whiteCastleShort = true;
         this.whiteCastleLong = true;
@@ -867,7 +873,7 @@ export class Chess {
                     if (row[col]?.type === PieceType.DUCK) row[col] = undefined;
             this.board[to.row][to.col] = { type: PieceType.DUCK, color: Color.WHITE };
             this.duckPending = false;
-            this.turn = invertColor(this.turn);
+            this.advanceTurn();
             return {};
         }
 
@@ -888,7 +894,7 @@ export class Chess {
             this.setPocketCooldown(from.color, currentTime + pocketCooldown);
 
             if (rules.duck) this.duckPending = true;
-            else if (!premove && !rules.turnless) this.turn = invertColor(this.turn);
+            else if (!premove && !rules.turnless) this.advanceTurn();
             return {};
         }
 
@@ -1061,9 +1067,16 @@ export class Chess {
         }
 
         if (rules.duck) this.duckPending = captured?.type !== PieceType.KING;
-        else if (!premove && !rules.turnless) this.turn = invertColor(this.turn);
+        else if (!premove && !rules.turnless) this.advanceTurn();
         return { captured, promoted };
     }
+
+    private advanceTurn(): void {
+        if (this.turn === Color.BLACK) this.fullmoveNumber++;
+        this.turn = invertColor(this.turn);
+    }
+
+    isCheck(): boolean { return this.isInCheck(this.turn); }
 
     isCheckmate(rules: MoveRules = {}): boolean {
         if (rules.duck) return false;

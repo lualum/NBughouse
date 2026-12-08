@@ -2,6 +2,8 @@ import { BotScheduler } from "./bot-scheduler";
 import { RoomStatus } from "@shared/room";
 import { BotEngine } from "./bot-engine";
 import { gs, sn } from "./session";
+import { loadBotTimingModel, type LoadedBotTimingModel } from "./bot-timing-model";
+import { botTimingTracker } from "./bot-timing-state";
 
 let engine: BotEngine | undefined;
 let generation = 0;
@@ -11,7 +13,9 @@ let failedHost: string | undefined;
 let pendingMove: number | undefined;
 let requested = false;
 let wake: ReturnType<typeof setTimeout> | undefined;
-const scheduler = new BotScheduler();
+const scheduler = new BotScheduler(Math.random,botTimingTracker);
+let timingModel: Promise<LoadedBotTimingModel> | undefined;
+let timingAbort: AbortController | undefined;
 
 function schedule(at: number): void {
     clearTimeout(wake);
@@ -32,8 +36,16 @@ function status(message: string): void {
 
 export async function prepareBotEngine(): Promise<void> {
     const current = engine ??= new BotEngine();
-    try { await current.load(); }
+    const currentTiming = timingModel ??= loadBotTimingModel((timingAbort = new AbortController()).signal);
+    const currentTimingAbort = timingAbort;
+    try {
+        const [,model] = await Promise.all([current.load(), currentTiming]);
+        scheduler.setTimingModel(model);
+    }
     catch (error) {
+        if (timingModel === currentTiming) timingModel = undefined;
+        currentTimingAbort?.abort();
+        void currentTiming.then(model => model.dispose()).catch(() => {});
         if (engine === current) {
             current.dispose();
             engine = undefined;
@@ -51,6 +63,11 @@ export function stopBotEngine({ keepLoaded = false }: { keepLoaded?: boolean } =
     else {
         engine?.dispose();
         engine = undefined;
+        const previousTiming = timingModel;
+        timingModel = undefined;
+        timingAbort?.abort();
+        timingAbort = undefined;
+        void previousTiming?.then(model => model.dispose()).catch(() => {});
     }
     pendingMove = undefined;
     status("");
@@ -86,12 +103,18 @@ async function runBots(): Promise<void> {
     requested = false;
     const token = generation;
     try {
+        if (sn.room) scheduler.observe(sn.room,Date.now());
         await prepareBotEngine();
         if (token !== generation || !ownsEngine()) return;
         status("");
         while (token === generation && ownsEngine() && gs.room.status === RoomStatus.PLAYING && pendingMove === undefined) {
             const room = gs.room;
             const action = scheduler.next(room, Date.now());
+            if (action.kind === "timing") {
+                const model = await timingModel!;
+                await model.prepare(action.features);
+                continue;
+            }
             if (action.kind === "wait") {
                 if (Number.isFinite(action.until)) schedule(action.until);
                 return;

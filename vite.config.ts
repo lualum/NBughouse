@@ -35,6 +35,7 @@ function copyStaticAssetDirs() {
 }
 
 export default defineConfig({
+    worker: { format: "es" },
 	appType: "spa",
 	base: getBasePath(),
 	root: "public",

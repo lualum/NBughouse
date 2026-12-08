@@ -23,7 +23,7 @@
    gap: 1.25vh;
    border-bottom: 0.16vh solid var(--primary);
    background: var(--secondary);
-   padding: 1.63vh var(--sidebar-margin);
+   padding: 1vh var(--sidebar-margin);
 }
 
 #game-title {
@@ -45,31 +45,28 @@
    text-overflow: ellipsis;
 }
 
-#leave-game-btn {
-   position: relative;
+#game-settings-btn {
    display: flex;
    justify-content: center;
    align-items: center;
-   --button-color: var(--red);
+   background: transparent;
    padding: 0;
    width: 3.75vh;
    height: 3.75vh;
-   color: var(--text);
-   font-size: 0;
-   line-height: 1;
+   color: var(--hidden-text);
 }
 
-#leave-game-btn::before {
+#game-settings-btn:is(:hover, :focus-visible) {
+   color: var(--text);
+}
+
+#game-settings-btn::before {
    content: "";
-   position: absolute;
-   top: 50%;
-   left: 50%;
-   width: 1.9vh;
-   height: 1.9vh;
-   transform: translate(-50%, -50%);
+   width: 2.25vh;
+   height: 2.25vh;
    background: currentColor;
-   -webkit-mask: url("../assets/img/open-arrow-left.svg") center / contain no-repeat;
-   mask: url("../assets/img/open-arrow-left.svg") center / contain no-repeat;
+   -webkit-mask: url("../assets/img/gear.svg") center / contain no-repeat;
+   mask: url("../assets/img/gear.svg") center / contain no-repeat;
 }
 
 /* Ping Indicator */

@@ -204,7 +204,7 @@ export function setRoomVariantsOpen(open: boolean): void {
     chatSection?.classList.toggle("variants-open", open);
     variantsButton?.setAttribute("aria-expanded", open.toString());
     if (variantsButton) {
-        const label = open ? "Hide Variants" : "Show Variants";
+        const label = open ? "Hide variants" : "Show variants";
         variantsButton.textContent = label;
         variantsButton.setAttribute("aria-label", label);
         variantsButton.title = label;

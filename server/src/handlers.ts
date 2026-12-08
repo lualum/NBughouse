@@ -882,7 +882,7 @@ function getPlayerSeats(
 }
 
 function randomCode(): string {
-    const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+    const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
     let result = "";
 
     do {

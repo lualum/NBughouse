@@ -7,7 +7,6 @@ import {
 import { RoomStatus, Team } from "@shared/room";
 import { getAssetPath, getRoomPath } from "./app-paths";
 import { isLatestWinner } from "./match-ui";
-import { leaveRoom } from "./menu-ui";
 import {
     initRoomSettingsUI,
     setMoreRoomSettingsOpen,
@@ -24,9 +23,6 @@ export function initSidebarControls(): void {
     initSidebarTabs();
     initRoomSettingsUI();
 
-    document
-        .querySelector("#leave-game-btn")
-        ?.addEventListener("click", leaveRoom);
     document
         .querySelector("#game-room-code")
         ?.addEventListener("click", copyRoomLink);

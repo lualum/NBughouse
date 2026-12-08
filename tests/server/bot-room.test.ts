@@ -90,6 +90,7 @@ test("host can drag humans between human seats but nobody can take bot seats", t
 
 test("create-bot-room validates setup and returns a distinct bot room", t => {
     t.mock.method(io, "to", () => ({ emit: () => {} }));
+    t.mock.method(Math, "random", () => 0.99);
     const host = new Player("host");
     const c = connection(new Room("OLD", host.id), host);
     c.socket.room = undefined;
@@ -102,6 +103,7 @@ test("create-bot-room validates setup and returns a distinct bot room", t => {
     });
     const room = c.socket.room!;
     t.after(() => rooms.delete(room.code));
+    assert.match(room.code, /^[A-Z]{4}$/);
     assert.equal(room.kind, "bot");
     assert.equal(room.game.config.pocketShare, "none");
     assert.equal(room.botLevel, 9);

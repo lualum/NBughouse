@@ -21,7 +21,7 @@ with friends, or start a bot room for solo or cooperative play.
 - **Bot opponents:** solo or cooperative games on two or three boards, with nine
   difficulty levels and a separate nine-step speed setting.
 - **Time controls:** base time, increment or delay, and optional shared team clocks.
-- **Room tools:** invite links and four-character room codes, spectators, team
+- **Room tools:** invite links and four-letter room codes, spectators, team
   chat, all-chat, host transfer, and host moderation.
 - **Playing controls:** drag or click moves and drops, premoves where supported,
   promotion selection, and optional automatic queen promotion.
@@ -37,7 +37,7 @@ with friends, or start a bot room for solo or cooperative play.
 ### Create or join a room
 
 1. Open the app and enter a player name.
-2. Choose **Create New Room**, or use **Join Room by ID** with a four-character
+2. Choose **Create New Room**, or use **Join Room by ID** with a four-letter
    code. You can also open a friend's room link directly.
 3. Share the room link or code. In the lobby, the host can change the board count,
    clocks, variants, and pocket rules in **Settings**.
@@ -109,7 +109,7 @@ preference for two-board play.
 
 ## Variants and room settings
 
-Select variants from the lobby's **Show Variants** panel before starting.
+Select variants from the lobby's **Show variants** panel before starting.
 
 | Variant | Rules |
 | --- | --- |

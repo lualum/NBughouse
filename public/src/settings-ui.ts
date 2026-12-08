@@ -135,8 +135,8 @@ export function createSettingsSelect(
     select.after(picker);
 }
 
-export function closeSettingsPickers(): void {
-    closeOpenPickers(true);
+export function closeSettingsPickers(scope: ParentNode): void {
+    closeOpenPickers(scope, true);
 }
 
 export function syncHoverPreviewSelect(select: HTMLSelectElement | null): void {
@@ -182,18 +182,17 @@ function preloadAsset(as: "style" | "image", href: string): void {
     document.head.append(link);
 }
 
-function closeOpenPickers(resetPreview = false): void {
-    for (const select of document.querySelectorAll<HTMLSelectElement>(
-        "select.native-hover-select",
-    )) {
-        if (resetPreview) select.dispatchEvent(new Event("change", { bubbles: true }));
+function closeOpenPickers(scope: ParentNode = document, resetPreview = false): void {
+    if (resetPreview) {
+        for (const select of scope.querySelectorAll<HTMLSelectElement>("select.native-hover-select"))
+            select.dispatchEvent(new Event("change", { bubbles: true }));
     }
 
-    for (const menu of document.querySelectorAll(".settings-picker-menu"))
+    for (const menu of scope.querySelectorAll(".settings-picker-menu"))
         menu.classList.add("hidden");
-    for (const button of document.querySelectorAll(".settings-picker-button"))
+    for (const button of scope.querySelectorAll(".settings-picker-button"))
         button.setAttribute("aria-expanded", "false");
-    for (const picker of document.querySelectorAll(".settings-picker"))
+    for (const picker of scope.querySelectorAll(".settings-picker"))
         picker.classList.remove("open");
 }
 

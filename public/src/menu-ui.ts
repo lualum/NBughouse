@@ -317,6 +317,7 @@ function setupStatsView(): void {
 }
 
 function setupSettingsView(): void {
+    const settingsForm = document.querySelector<HTMLElement>(".menu-settings-form")!;
     const backButton = document.querySelector(
         "#back-from-settings-btn",
     ) as HTMLButtonElement;
@@ -337,7 +338,7 @@ function setupSettingsView(): void {
     ) as HTMLInputElement;
 
     backButton.addEventListener("click", () => {
-        closeSettingsPickers();
+        closeSettingsPickers(settingsForm);
         saveMenuSettings();
         navigateBackToMainMenu();
     });
@@ -412,6 +413,29 @@ function setupSettingsView(): void {
         false,
         refreshDualBoardLayout,
     );
+
+    setupGameSettingsDialog(settingsForm);
+}
+
+function setupGameSettingsDialog(settingsForm: HTMLElement): void {
+    const menuSettingsSection = settingsForm.parentElement!;
+    const dialog = document.querySelector<HTMLDialogElement>("#game-settings-dialog")!;
+    const leaveButton = dialog.querySelector<HTMLButtonElement>("#leave-game-btn")!;
+
+    document.querySelector("#game-settings-btn")?.addEventListener("click", () => {
+        updateMenuSettingsUI();
+        leaveButton.before(settingsForm);
+        dialog.showModal();
+    });
+    dialog.querySelector("#close-game-settings-btn")?.addEventListener("click", () => {
+        dialog.close();
+    });
+    dialog.addEventListener("close", () => {
+        closeSettingsPickers(settingsForm);
+        menuSettingsSection.append(settingsForm);
+    });
+    dialog.addEventListener("keydown", event => event.stopPropagation());
+    leaveButton.addEventListener("click", leaveRoom);
 }
 
 function getPieceThemeOptions(): { value: string; label: string }[] {
@@ -760,7 +784,7 @@ function showMainMenuView(updateHistory = true): void {
     settingsSection?.classList.add("hidden");
     mainSection?.classList.remove("hidden");
     codeInput.value = "";
-    syncMenuNameInputs("");
+    syncMenuNameInputs(sn.name);
     setMenuView("main", updateHistory);
     clearErrors();
 }
@@ -981,7 +1005,7 @@ function pingServer(timeoutMs: number): Promise<boolean> {
     });
 }
 
-export function leaveRoom(): void {
+function leaveRoom(): void {
     globalThis.history.replaceState(createMenuHistoryState("main"), "", getBasePath());
     sn.game.send("leave-room");
     showMenuScreen();
@@ -996,6 +1020,7 @@ export function showScreen(screenId: string): void {
 }
 
 export function showMenuScreen(updateHistory = true): void {
+    document.querySelector<HTMLDialogElement>("#game-settings-dialog")?.close();
     stopBotEngine();
     sn.game.closeLocal();
     showScreen("menu");

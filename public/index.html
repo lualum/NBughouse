@@ -69,9 +69,8 @@
 						</div>
 						<div id="join-form">
 							<label class="join-field" for="join-room-code-input">
-								<span>Match ID</span>
-								<input type="text" id="join-room-code-input" placeholder="XXXX" maxlength="4"
-									autocomplete="off" required />
+								<input type="text" id="join-room-code-input" placeholder="Match ID" maxlength="4"
+									autocomplete="off" aria-label="Match ID" required />
 							</label>
 							<label class="join-field" for="join-player-name-input">
 								<input type="text" id="join-player-name-input" placeholder="Guest" maxlength="20"
@@ -219,8 +218,8 @@
 							</label>
 							<label class="settings-field settings-range-field">
 								<span>Animation speed</span>
-								<input type="range" id="menu-setting-piece-animation-speed" min="0" max="3"
-									step="0.25" value="0" />
+								<input type="range" id="menu-setting-piece-animation-speed" min="0" max="3" step="0.25"
+									value="0" />
 							</label>
 							<div class="settings-toggle-grid">
 								<label class="settings-toggle">
@@ -267,7 +266,8 @@
 	<div id="game" class="screen hidden" style="visibility: hidden" inert>
 		<div id="game-sidebar">
 			<div id="sidebar-header">
-				<button id="leave-game-btn" type="button" aria-label="Leave room"></button>
+				<button id="game-settings-btn" class="button-flat" type="button" aria-label="Personal settings"
+					title="Personal settings" aria-haspopup="dialog" aria-controls="game-settings-dialog"></button>
 				<div id="game-title">
 					<button id="game-room-code" class="button-flat" type="button" aria-label="Copy room link"></button>
 				</div>
@@ -319,7 +319,7 @@
 					</label>
 					<button id="room-variants-btn" class="room-variants-btn" type="button" aria-expanded="false"
 						aria-label="Variants" title="Variants">
-						<span>Show Variants</span>
+						<span>Show variants</span>
 					</button>
 					<button id="more-room-settings-btn" class="room-settings-more-btn" type="button"
 						aria-expanded="false">
@@ -441,6 +441,13 @@
 			</div>
 			<div id="game-area" class="hide-scrollbar"></div>
 		</div>
+		<dialog id="game-settings-dialog" aria-labelledby="game-settings-title">
+			<div class="game-settings-header">
+				<h2 id="game-settings-title">Personal settings</h2>
+				<button id="close-game-settings-btn" type="button" autofocus>Done</button>
+			</div>
+			<button id="leave-game-btn" type="button">Leave room</button>
+		</dialog>
 	</div>
 	<script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
 	<script type="module" src="/src/client.ts"></script>

@@ -221,6 +221,45 @@
    box-shadow: none;
 }
 
+#game-settings-dialog {
+   margin: auto;
+   border: 0;
+   border-radius: var(--radius-lg);
+   background: var(--primary);
+   padding: 20px;
+   width: min(420px, calc(100vw - 32px));
+   max-height: calc(100dvh - 32px);
+   box-shadow: var(--shadow-soft);
+}
+
+#game-settings-dialog::backdrop {
+   background: rgb(0 0 0 / 55%);
+}
+
+.game-settings-header {
+   display: flex;
+   align-items: center;
+   justify-content: space-between;
+   gap: 12px;
+   margin-bottom: 16px;
+}
+
+.game-settings-header h2 {
+   font-size: 20px;
+}
+
+#close-game-settings-btn {
+   width: auto;
+   padding: 6px 14px;
+}
+
+#leave-game-btn {
+   --button-color: var(--red);
+
+   margin-top: 16px;
+   padding: 8px;
+}
+
 #join-form,
 #name-form {
    display: flex;
@@ -234,12 +273,6 @@
    gap: 6px;
 }
 
-.join-field span {
-   color: var(--text);
-   font-weight: var(--font-weight-bold);
-   font-size: 16px;
-}
-
 .join-field input {
    height: var(--menu-control-height);
    background: var(--surface);
@@ -250,6 +283,10 @@
 
 #join-room-code-input {
    text-transform: uppercase;
+}
+
+#join-room-code-input::placeholder {
+   text-transform: none;
 }
 
 #submit-join-btn,

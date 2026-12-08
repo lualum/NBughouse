@@ -5,9 +5,7 @@ export type SoundName =
     | "check"
     | "castle"
     | "lowTime"
-    | "defeat"
-    | "draw"
-    | "victory"
+    | "genericNotify"
     | "newChallenge";
 export type SoundTheme =
     | "sfx"
@@ -108,6 +106,7 @@ export const soundThemes: readonly SoundThemeOption[] = [
             capture: "Capture.mp3",
             check: "Check.mp3",
             lowTime: "LowTime.mp3",
+            genericNotify: "GenericNotify.mp3",
         },
     },
     {
@@ -118,6 +117,7 @@ export const soundThemes: readonly SoundThemeOption[] = [
             capture: "Capture.mp3",
             check: "Check.mp3",
             lowTime: "LowTime.mp3",
+            genericNotify: "GenericNotify.mp3",
         },
     },
     {
@@ -128,6 +128,7 @@ export const soundThemes: readonly SoundThemeOption[] = [
             capture: "Capture.mp3",
             check: "Check.mp3",
             lowTime: "LowTime.mp3",
+            genericNotify: "GenericNotify.mp3",
         },
     },
     {
@@ -138,6 +139,7 @@ export const soundThemes: readonly SoundThemeOption[] = [
             capture: "Capture.mp3",
             check: "Check.mp3",
             lowTime: "LowTime.mp3",
+            genericNotify: "GenericNotify.mp3",
         },
     },
     {
@@ -148,6 +150,7 @@ export const soundThemes: readonly SoundThemeOption[] = [
             capture: "Capture.mp3",
             check: "Check.mp3",
             lowTime: "LowTime.mp3",
+            genericNotify: "GenericNotify.mp3",
         },
     },
     {
@@ -158,6 +161,7 @@ export const soundThemes: readonly SoundThemeOption[] = [
             capture: "Capture.mp3",
             check: "Check.mp3",
             lowTime: "LowTime.mp3",
+            genericNotify: "GenericNotify.mp3",
         },
     },
     {
@@ -169,6 +173,7 @@ export const soundThemes: readonly SoundThemeOption[] = [
             check: "Check.mp3",
             castle: "Castles.mp3",
             lowTime: "LowTime.mp3",
+            genericNotify: "GenericNotify.mp3",
         },
     },
     {
@@ -179,6 +184,7 @@ export const soundThemes: readonly SoundThemeOption[] = [
             capture: "Capture.mp3",
             check: "Check.mp3",
             lowTime: "LowTime.mp3",
+            genericNotify: "GenericNotify.mp3",
         },
     },
 ];

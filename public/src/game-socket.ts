@@ -1,5 +1,5 @@
 import { sanitizeChatMessage } from "@shared/chat";
-import { Color, type Move } from "@shared/chess";
+import type { Move } from "@shared/chess";
 import { Player, sanitizePlayerName, type PlayerStatus } from "@shared/player";
 import {
     Room,
@@ -237,7 +237,7 @@ export function initGameSocket(): void {
                 for (const match of gs.room.game.matches)
                     match.updateTime(time);
 
-            playEndRoomSound(team);
+            playSound("genericNotify");
             if (team) rememberLatestWinners(team);
             gs.room.endRoom(team);
             clearLastMoves();
@@ -270,26 +270,4 @@ export function initGameSocket(): void {
             updateUIPushChat(chatMessage);
         },
     );
-}
-
-function playEndRoomSound(team: Team | undefined): void {
-    if (!team) {
-        playSound("draw");
-        return;
-    }
-
-    const localTeam = getLocalPlayerTeam();
-    if (!localTeam) return;
-
-    playSound(localTeam === team ? "victory" : "defeat");
-}
-
-function getLocalPlayerTeam(): Team | undefined {
-    for (const match of gs.room.game.matches) {
-        if (match.whitePlayer?.id === gs.player.id)
-            return match.getTeam(Color.WHITE);
-        if (match.blackPlayer?.id === gs.player.id)
-            return match.getTeam(Color.BLACK);
-    }
-    return undefined;
 }

@@ -17,6 +17,7 @@ import { gs } from "./session";
 
 let gridMode = false;
 let followMode = false;
+let previousTurnBoardIDs: number[] = [];
 let pinClickTimeout: number | undefined;
 let boardLayoutObserver: ResizeObserver | undefined;
 let layoutMatches: HTMLElement[] = [];
@@ -114,6 +115,7 @@ export function rebuildRoomBoardElements(): void {
     const boardsArea = document.querySelector("#game-area") as HTMLDivElement;
     layoutMatches = [];
     layoutRoomStatus = undefined;
+    previousTurnBoardIDs = [];
     pendingScrollBoardIndex = undefined;
     stationaryBoardIndex = 0;
     clearInitialGroupSnapPoint();
@@ -219,6 +221,7 @@ function getTurnBoardIDs(): number[] {
 
 function setFollowMode(enabled: boolean): void {
     window.clearTimeout(pinClickTimeout);
+    if (enabled && gs.room?.game.getMoveRules().turnless) return;
     followMode = enabled;
     scrollControls.pin.setAttribute("aria-pressed", String(enabled));
     updateBoardPin();
@@ -226,16 +229,28 @@ function setFollowMode(enabled: boolean): void {
 
 export function updateBoardPin(completedMoveBoardID?: number): void {
     const turnBoardIDs = getTurnBoardIDs();
+    const hadTurnBefore = previousTurnBoardIDs.length > 0;
+    const newlyAvailableBoardIDs = turnBoardIDs.filter((boardID) => !previousTurnBoardIDs.includes(boardID));
+    previousTurnBoardIDs = turnBoardIDs;
     const { pin } = scrollControls;
+    const canFollowTurns = gs.room?.status === RoomStatus.PLAYING && !gs.room.game.getMoveRules().turnless;
+    if (!canFollowTurns && followMode) {
+        followMode = false;
+        pin.setAttribute("aria-pressed", "false");
+    }
     const hasTurn = turnBoardIDs.length > 0;
     pin.classList.toggle("has-turn", hasTurn);
     const jump = hasTurn ? "Jump to a board where it’s your turn [H]" : "Jump to your board [H]";
     pin.title = followMode ? `Follow mode on. Click or press F to turn off. ${jump}`
-        : `${jump}. Double-click or press F to follow your turns.`;
+        : canFollowTurns ? `${jump}. Double-click or press F to follow your turns.` : jump;
 
-    if (!followMode || completedMoveBoardID === undefined || pin.classList.contains("hidden")) return;
-    const movedIndex = layoutMatches.findIndex((match) => Number(match.dataset.boardID) === completedMoveBoardID);
-    scrollToNextBoard(turnBoardIDs.filter((boardID) => boardID !== completedMoveBoardID), movedIndex);
+    if (!followMode || !canFollowTurns || pin.classList.contains("hidden")) return;
+    if (completedMoveBoardID !== undefined) {
+        const movedIndex = layoutMatches.findIndex((match) => Number(match.dataset.boardID) === completedMoveBoardID);
+        scrollToNextBoard(turnBoardIDs.filter((boardID) => boardID !== completedMoveBoardID), movedIndex);
+    } else if (!hadTurnBefore && newlyAvailableBoardIDs.length > 0) {
+        scrollToNextBoard(newlyAvailableBoardIDs);
+    }
 }
 
 function clearInitialGroupSnapPoint(): void {

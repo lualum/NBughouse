@@ -246,17 +246,12 @@ export function initGameSocket(): void {
         (team: Team | undefined, reason: string, time: number) => {
             playSound("genericNotify");
             if (team) rememberLatestWinners(team);
-            gs.room.endRoom(team, time);
+            const resultMessage = gs.room.endRoom(team, time, reason);
             clearBoardInteractions();
             resetLowTimeWarnings();
             endGameUI();
             stopTimeUpdates();
-            updateUIPushChat({
-                id: "server",
-                message: team
-                    ? `Team ${team} won! ${reason}`
-                    : `Game ended. ${reason}`,
-            });
+            if (resultMessage) updateUIPushChat(resultMessage);
         },
     );
 

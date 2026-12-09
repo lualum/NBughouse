@@ -285,18 +285,13 @@ export function setupHandlers(socket: GameSocket): void {
                 ? "captured the king"
                 : fowledWinner ? "won by fowling (no legal moves)"
                 : "captured all kings";
+            const reason = `${kingWinner === Team.BLUE ? "Blue" : "Red"} ${kingCaptureReason}!`;
             recordCompletedGame(socket.room);
-            socket.room.endRoom(kingWinner, currentTime);
-            recordRoomServerChat(
-                socket.room,
-                `Team ${kingWinner} won! ${
-                    kingWinner === Team.BLUE ? "Blue" : "Red"
-                } ${kingCaptureReason}!`,
-            );
+            socket.room.endRoom(kingWinner, currentTime, reason);
             io.to(socket.room.code).emit(
                 "ended-room",
                 kingWinner,
-                `${kingWinner === Team.BLUE ? "Blue" : "Red"} ${kingCaptureReason}!`,
+                reason,
                 currentTime,
             );
             io.to(socket.room.code).emit(
@@ -311,16 +306,13 @@ export function setupHandlers(socket: GameSocket): void {
             const winner = board.getPlayer(color);
             if (!winner) return;
 
+            const reason = `${getPlayerDisplayName(winner)} won!`;
             recordCompletedGame(socket.room);
-            socket.room.endRoom(winningTeam, currentTime);
-            recordRoomServerChat(
-                socket.room,
-                `Team ${winningTeam} won! ${getPlayerDisplayName(winner)} won!`,
-            );
+            socket.room.endRoom(winningTeam, currentTime, reason);
             io.to(socket.room.code).emit(
                 "ended-room",
                 winningTeam,
-                getPlayerDisplayName(winner) + " won!",
+                reason,
                 currentTime,
             );
             io.to(socket.room.code).emit(
@@ -332,8 +324,7 @@ export function setupHandlers(socket: GameSocket): void {
             if (repeatedBoard === undefined) return;
             const reason = `Draw by threefold repetition on board ${repeatedBoard + 1}.`;
             recordCompletedGame(socket.room);
-            socket.room.endRoom(undefined, currentTime);
-            recordRoomServerChat(socket.room, reason);
+            socket.room.endRoom(undefined, currentTime, reason);
             io.to(socket.room.code).emit("ended-room", undefined, reason, currentTime);
             io.to(socket.room.code).emit("room-host-updated", socket.room.hostID);
         }
@@ -349,8 +340,9 @@ export function setupHandlers(socket: GameSocket): void {
         if (!room || room.kind !== "bot" || room.hostID !== socket.player.id) return;
         if (room.status === RoomStatus.PLAYING) {
             const now = Date.now();
-            room.endRoom(undefined, now);
-            io.to(room.code).emit("ended-room", undefined, "Host bot engine stopped. Return home and try again.", now);
+            const reason = "Host bot engine stopped. Return home and try again.";
+            room.endRoom(undefined, now, reason);
+            io.to(room.code).emit("ended-room", undefined, reason, now);
         }
     });
 
@@ -433,8 +425,7 @@ export function setupHandlers(socket: GameSocket): void {
 
         recordCompletedGame(socket.room);
         const currentTime = Date.now();
-        socket.room.endRoom(winningTeam, currentTime);
-        recordRoomServerChat(socket.room, `Team ${winningTeam} won! ${reason}`);
+        socket.room.endRoom(winningTeam, currentTime, reason);
         io.to(socket.room.code).emit(
             "ended-room",
             winningTeam,
@@ -460,7 +451,7 @@ function handleBotRoomMove(socket: GameSocket, boardID: number, color: Color, mo
     }
     if (result.moved) io.to(room.code).emit("p-moved-board", boardID, move, now);
     if (result.end) {
-        room.endRoom(result.end.winner, now);
+        room.endRoom(result.end.winner, now, result.end.reason);
         io.to(room.code).emit("ended-room", result.end.winner, result.end.reason, now);
         io.to(room.code).emit("room-host-updated", room.hostID);
     }

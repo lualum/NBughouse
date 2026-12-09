@@ -255,7 +255,7 @@ export class Room {
         );
     }
 
-    endRoom(winner?: Team, finishedAt?: number): void {
+    endRoom(winner?: Team, finishedAt?: number, reason?: string) {
         if (finishedAt !== undefined && !isKungFuInitialBoard(this.game.config.initialBoard))
             this.game.updateTime(finishedAt);
 
@@ -286,6 +286,12 @@ export class Room {
         for (const match of this.game.matches) {
             match.lastMoveTime = undefined;
             match.queued = { moves: [], color: Color.WHITE };
+        }
+
+        if (reason !== undefined) {
+            return this.chat.push("server", winner
+                ? `Team ${winner} won! ${reason}`
+                : `Game ended. ${reason}`);
         }
     }
 

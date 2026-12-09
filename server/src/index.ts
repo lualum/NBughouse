@@ -168,7 +168,7 @@ setInterval(() => {
                 ) {
                     const reason = "Kung Fu time limit reached.";
                     recordCompletedGame(room);
-                    room.endRoom();
+                    room.endRoom(undefined, undefined, reason);
                     io.to(code).emit(
                         "ended-room",
                         undefined,
@@ -185,12 +185,13 @@ setInterval(() => {
             if (timeout) {
                 const winningTeam =
                     timeout.team === Team.BLUE ? Team.RED : Team.BLUE;
+                const reason = `${getPlayerDisplayName(timeout.player)} timed out.`;
                 recordCompletedGame(room);
-                room.endRoom(winningTeam);
+                room.endRoom(winningTeam, undefined, reason);
                 io.to(code).emit(
                     "ended-room",
                     winningTeam,
-                    getPlayerDisplayName(timeout.player) + " timed out.",
+                    reason,
                     currentTime,
                 );
                 io.to(code).emit("room-host-updated", room.hostID);

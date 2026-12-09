@@ -26,7 +26,7 @@ test("solo setup, moves, bot confirmations and resignation work without any sock
         replica.game.doMove(board, move, now);
         replica.revision++;
     });
-    connection.on("ended-room", winner => replica.endRoom(winner));
+    connection.on("ended-room", (winner, reason, now) => replica.endRoom(winner, now, reason));
     openLocalBotGame(session, { boards: 3, level: 5 });
     t.after(() => connection.closeLocal());
     assert.equal(replica.kind, "bot");
@@ -70,6 +70,12 @@ test("solo setup, moves, bot confirmations and resignation work without any sock
     connection.send("resign-room");
     await Promise.resolve();
     assert.equal(replica.status, RoomStatus.LOBBY);
+    const result = replica.chat.messages.at(-1)?.message;
+    assert.match(result ?? "", /^Team (red|blue) won! You resigned\.$/);
+    connection.send("start-room");
+    await Promise.resolve();
+    assert.equal(replica.status, RoomStatus.PLAYING);
+    assert.deepEqual(replica.chat.messages.map(({ message }) => message), [result]);
     assert.equal(sends, 0);
     connection.closeLocal();
     assert.equal(session.player, onlinePlayer);

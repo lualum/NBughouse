@@ -313,10 +313,10 @@ export function updateUIPlayerList(): void {
                 playerDiv.addEventListener("dragstart", (event) => {
                     event.dataTransfer?.setData("application/x-player-id", id);
                     if (event.dataTransfer) event.dataTransfer.effectAllowed = "move";
-                    document.body.classList.add("assigning-player");
+                    document.body.dataset.assigningPlayer = id;
                 });
                 playerDiv.addEventListener("dragend", () => {
-                    document.body.classList.remove("assigning-player");
+                    delete document.body.dataset.assigningPlayer;
                     for (const target of document.querySelectorAll(
                         ".player-seat-drop-target",
                     ))
@@ -402,6 +402,7 @@ export function getPlayerRelationshipClass(playerID: string): string {
     if (playerID === "server") return "";
     if (isPlayerDisplayedAsInactive(playerID)) return "";
     if (playerID === gs.player.id) return "own";
+    if (gs.room.hasFinishedGame) return "";
 
     const ownTeam = getPlayerTeam(gs.player.id);
     const playerTeam = getPlayerTeam(playerID);

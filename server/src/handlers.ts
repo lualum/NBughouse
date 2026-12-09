@@ -286,7 +286,7 @@ export function setupHandlers(socket: GameSocket): void {
                 : fowledWinner ? "won by fowling (no legal moves)"
                 : "captured all kings";
             recordCompletedGame(socket.room);
-            socket.room.endRoom(kingWinner);
+            socket.room.endRoom(kingWinner, currentTime);
             recordRoomServerChat(
                 socket.room,
                 `Team ${kingWinner} won! ${
@@ -312,7 +312,7 @@ export function setupHandlers(socket: GameSocket): void {
             if (!winner) return;
 
             recordCompletedGame(socket.room);
-            socket.room.endRoom(winningTeam);
+            socket.room.endRoom(winningTeam, currentTime);
             recordRoomServerChat(
                 socket.room,
                 `Team ${winningTeam} won! ${getPlayerDisplayName(winner)} won!`,
@@ -332,7 +332,7 @@ export function setupHandlers(socket: GameSocket): void {
             if (repeatedBoard === undefined) return;
             const reason = `Draw by threefold repetition on board ${repeatedBoard + 1}.`;
             recordCompletedGame(socket.room);
-            socket.room.endRoom();
+            socket.room.endRoom(undefined, currentTime);
             recordRoomServerChat(socket.room, reason);
             io.to(socket.room.code).emit("ended-room", undefined, reason, currentTime);
             io.to(socket.room.code).emit("room-host-updated", socket.room.hostID);
@@ -349,8 +349,7 @@ export function setupHandlers(socket: GameSocket): void {
         if (!room || room.kind !== "bot" || room.hostID !== socket.player.id) return;
         if (room.status === RoomStatus.PLAYING) {
             const now = Date.now();
-            room.game.updateTime(now);
-            room.endRoom();
+            room.endRoom(undefined, now);
             io.to(room.code).emit("ended-room", undefined, "Host bot engine stopped. Return home and try again.", now);
         }
     });
@@ -433,13 +432,14 @@ export function setupHandlers(socket: GameSocket): void {
         const reason = "Resigned by " + getPlayerDisplayName(socket.player);
 
         recordCompletedGame(socket.room);
-        socket.room.endRoom(winningTeam);
+        const currentTime = Date.now();
+        socket.room.endRoom(winningTeam, currentTime);
         recordRoomServerChat(socket.room, `Team ${winningTeam} won! ${reason}`);
         io.to(socket.room.code).emit(
             "ended-room",
             winningTeam,
             reason,
-            Date.now(),
+            currentTime,
         );
         io.to(socket.room.code).emit(
             "room-host-updated",
@@ -460,7 +460,7 @@ function handleBotRoomMove(socket: GameSocket, boardID: number, color: Color, mo
     }
     if (result.moved) io.to(room.code).emit("p-moved-board", boardID, move, now);
     if (result.end) {
-        room.endRoom(result.end.winner);
+        room.endRoom(result.end.winner, now);
         io.to(room.code).emit("ended-room", result.end.winner, result.end.reason, now);
         io.to(room.code).emit("room-host-updated", room.hostID);
     }
@@ -844,17 +844,15 @@ function assignHumanBoard(room: Room, player: Player, boardID: number, color: Co
     if (!board || player.status === PlayerStatus.DISCONNECTED) return false;
 
     const team = board.getTeam(color);
-    const opposingSeats = getPlayerSeats(room, player.id).filter((seat) =>
-        room.game.matches[seat.boardID].getTeam(seat.color) !== team,
-    );
-    if (opposingSeats.some((seat) =>
-        room.game.matches[seat.boardID].isPlayerAssigned(seat.color),
-    )) return false;
+    if (!room.canAssignPlayerToTeam(player.id, team)) return false;
 
-    for (const seat of opposingSeats) {
-        room.game.matches[seat.boardID].removePlayer(seat.color);
-        io.to(room.code).emit("p-left-board", seat.boardID, seat.color);
-    }
+    if (!room.hasFinishedGame)
+        for (const seat of getPlayerSeats(room, player.id)) {
+            const match = room.game.matches[seat.boardID];
+            if (match.getTeam(seat.color) === team) continue;
+            match.removePlayer(seat.color);
+            io.to(room.code).emit("p-left-board", seat.boardID, seat.color);
+        }
     const wasSpectating = player.status === PlayerStatus.SPECTATING;
     player.status = PlayerStatus.CONNECTED;
     board.setPlayer(player, color, true);

@@ -16,6 +16,7 @@ import {
 import { playSound } from "./sound-ui";
 import { gs } from "./session";
 import { getAssetPath } from "./app-paths";
+import { createIcon } from "./icons";
 
 export let visualFlipped: boolean = false;
 let intervalID: number;
@@ -128,7 +129,13 @@ function createPocketRowElements(
     const nameText = document.createElement("span");
     nameText.className = "player-plaque-name";
 
-    name.append(badges, nameText);
+    const lock = createIcon("lock");
+    lock.classList.add("player-plaque-badge");
+    lock.removeAttribute("aria-hidden");
+    lock.setAttribute("role", "img");
+    lock.setAttribute("aria-label", "Locked seat");
+    lock.hidden = true;
+    name.append(badges, nameText, lock);
 
     pocketArea.append(pocket);
     row.append(pocketArea, info, name);
@@ -210,7 +217,7 @@ function updateUIPlayerSlot(
     ) as HTMLElement;
     const humanSeat = gs.room.kind !== "bot" || isHumanBotSeat(gs.room, boardID, color);
     const inLobby = gs.room.status === RoomStatus.LOBBY;
-    const assignedInLobby = inLobby && getMatchInstance(boardID).isPlayerAssigned(color);
+    const assigned = getMatchInstance(boardID).isPlayerAssigned(color);
     const ownSeat = player?.id === gs.player.id;
 
     playerInfo.classList.toggle(
@@ -232,6 +239,7 @@ function updateUIPlayerSlot(
         .closest(".match-container")
         ?.querySelector<HTMLElement>(`.player-seat-drop-zone-${side}`);
     if (dropZone) {
+        dropZone.classList.remove("player-seat-drop-target");
         dropZone.ondragover = null;
         dropZone.ondragleave = null;
         dropZone.ondrop = null;
@@ -240,11 +248,16 @@ function updateUIPlayerSlot(
     const canHostAssign =
         gs.room.hostID === gs.player.id && inLobby && humanSeat;
     if (canHostAssign && dropZone) {
+        const canDropPlayer = (playerID: string | undefined): boolean => {
+            const candidate = playerID ? gs.room.getPlayer(playerID) : undefined;
+            return candidate !== undefined && !candidate.isBot && candidate.status !== PlayerStatus.DISCONNECTED &&
+                gs.room.canAssignPlayerToTeam(candidate.id, getMatchInstance(boardID).getTeam(color));
+        };
         dropZone.ondragover = (event) => {
-            if (!event.dataTransfer?.types.includes("application/x-player-id"))
-                return;
-            event.preventDefault();
-            dropZone.classList.add("player-seat-drop-target");
+            const valid = event.dataTransfer?.types.includes("application/x-player-id") === true &&
+                canDropPlayer(document.body.dataset.assigningPlayer);
+            dropZone.classList.toggle("player-seat-drop-target", valid);
+            if (valid) event.preventDefault();
         };
         dropZone.ondragleave = () =>
             dropZone.classList.remove("player-seat-drop-target");
@@ -254,13 +267,14 @@ function updateUIPlayerSlot(
             const playerID = event.dataTransfer?.getData(
                 "application/x-player-id",
             );
-            if (playerID)
+            delete document.body.dataset.assigningPlayer;
+            if (playerID && canDropPlayer(playerID))
                 gs.game.send("assign-player-board", playerID, boardID, color);
         };
     }
 
     const leaveSeat = () => gs.game.send("leave-board", boardID, color, player?.id);
-    const canClearAssignment = assignedInLobby && (ownSeat || canHostAssign);
+    const canClearAssignment = assigned && inLobby && (ownSeat || canHostAssign);
     if (ownSeat && gs.room.kind !== "bot" && inLobby) {
         playerInfo.onclick = leaveSeat;
     }
@@ -275,7 +289,7 @@ function updateUIPlayerSlot(
         playerInfo.setAttribute("tabindex", "0");
     }
 
-    updatePlayerName(boardID, side, player, assignedInLobby, canClearAssignment ? leaveSeat : undefined);
+    updatePlayerName(boardID, side, player, assigned, canClearAssignment ? leaveSeat : undefined);
 }
 
 function updatePlayerName(
@@ -291,7 +305,6 @@ function updatePlayerName(
     if (!name) return;
 
     name.hidden = !player;
-    name.classList.toggle("assigned-player-seat", assigned);
     name.classList.toggle("clearable-player-seat", Boolean(clearAssignment));
     name.onclick = clearAssignment ?? null;
     name.onkeydown = null;
@@ -314,10 +327,12 @@ function updatePlayerName(
     }
     const nameText = name.querySelector(".player-plaque-name");
     const badges = name.querySelector(".player-plaque-badges");
-    if (!nameText || !badges) return;
+    const lock = name.querySelector<HTMLElement>(".ui-icon-lock");
+    if (!nameText || !badges || !lock) return;
 
     nameText.textContent = player ? getPlayerDisplayName(player) : "";
     badges.replaceChildren();
+    lock.hidden = !assigned;
 
     if (player && isLatestWinner(player.id)) {
         const crown = document.createElement("img");

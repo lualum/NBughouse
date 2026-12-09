@@ -1,5 +1,5 @@
 import { sanitizeChatMessage } from "@shared/chat";
-import type { Move } from "@shared/chess";
+import type { Color, Move } from "@shared/chess";
 import { Player, sanitizePlayerName, type PlayerStatus } from "@shared/player";
 import {
     Room,
@@ -10,10 +10,11 @@ import {
 } from "@shared/room";
 import {
     endGameUI,
+    focusInitialBoards,
     rebuildRoomBoardElements,
-    refreshDualBoardLayout,
     showRoomElements,
     startGameUI,
+    updateBoardLayout,
 } from "./game-ui";
 import {
     updateUIAllChat,
@@ -27,6 +28,7 @@ import {
 import { updateRoomSettingsUI } from "./room-settings-ui";
 import { showError, showMenuScreen } from "./menu-ui";
 import {
+    clearBoardInteractions,
     clearLastMoves,
     clearMoveQueue,
     movesEqual,
@@ -54,7 +56,8 @@ export function initGameSocket(): void {
     gs.game.on("joined-room", (raw: SerializedRoom) => {
         const room = Room.deserialize(raw);
 
-        clearLastMoves();
+        if (!(room.hasFinishedGame && gs.room?.hasFinishedGame && gs.room.code === room.code))
+            clearLastMoves();
         gs.room = room;
         resetLowTimeWarnings();
 
@@ -70,6 +73,7 @@ export function initGameSocket(): void {
             startTimeUpdates();
         } else {
             endGameUI();
+            focusInitialBoards();
             stopTimeUpdates();
         }
 
@@ -86,7 +90,7 @@ export function initGameSocket(): void {
         updateUIAllPlayers();
         updateUIAllBoards();
         updateUITime();
-        refreshDualBoardLayout();
+        updateBoardLayout();
     });
 
     gs.game.on("room-host-updated", (hostID: string | undefined) => {
@@ -107,6 +111,7 @@ export function initGameSocket(): void {
         if (id === gs.player.id) return;
 
         gs.room.addPlayer(new Player(id, sanitizePlayerName(name)));
+        if (gs.room.hasFinishedGame) updateUIAllPlayers();
         updateUIPlayerList();
     });
 
@@ -138,7 +143,7 @@ export function initGameSocket(): void {
             updateUIPlayers(boardID);
             updateUIPlayerList();
             updateUIAllChat();
-            refreshDualBoardLayout();
+            updateBoardLayout();
         },
     );
 
@@ -148,7 +153,7 @@ export function initGameSocket(): void {
         updateUIPlayers(boardID);
         updateUIPlayerList();
         updateUIAllChat();
-        refreshDualBoardLayout();
+        updateBoardLayout();
     });
 
     gs.game.on("p-set-status", (id: string, status: PlayerStatus) => {
@@ -160,7 +165,7 @@ export function initGameSocket(): void {
         updateUIPlayerList();
         updateUIAllPlayers();
         updateStartButton();
-        refreshDualBoardLayout();
+        updateBoardLayout();
     });
 
     gs.game.on("room-settings-updated", (raw: SerializedGame) => {
@@ -176,11 +181,12 @@ export function initGameSocket(): void {
         updateUIPlayerList();
         updateUIAllChat();
         updateRoomSettingsUI();
-        refreshDualBoardLayout();
+        updateBoardLayout();
     });
 
     gs.game.on("started-room", (raw: SerializedGame, timeStarted: number) => {
         gs.room.status = RoomStatus.PLAYING;
+        gs.room.hasFinishedGame = false;
         gs.room.revision = 0;
         gs.room.setGame(raw);
         for (const match of gs.room.game.matches) match.lastMoveTime = timeStarted;
@@ -233,19 +239,13 @@ export function initGameSocket(): void {
     gs.game.on(
         "ended-room",
         (team: Team | undefined, reason: string, time: number) => {
-            if (areClientClocksEnabled())
-                for (const match of gs.room.game.matches)
-                    match.updateTime(time);
-
             playSound("genericNotify");
             if (team) rememberLatestWinners(team);
-            gs.room.endRoom(team);
-            clearLastMoves();
+            gs.room.endRoom(team, time);
+            clearBoardInteractions();
             resetLowTimeWarnings();
             endGameUI();
             stopTimeUpdates();
-            updateUITime();
-            updateUIPlayerList();
             updateUIPushChat({
                 id: "server",
                 message: team

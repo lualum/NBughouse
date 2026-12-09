@@ -67,6 +67,10 @@
    padding: 8px 18px;
 }
 
+#menu-shell:has(#section.hidden) > #menu-header {
+   display: none;
+}
+
 #logo {
    width: 22px;
    height: 22px;
@@ -78,8 +82,6 @@
 }
 
 #menu-container {
-   border-radius: 0 0 var(--radius-lg) var(--radius-lg);
-   background: var(--primary);
    padding: 22px;
 }
 
@@ -99,16 +101,6 @@
 
 .menu-view {
    width: 100%;
-   animation: menu-view-fade-in 180ms ease-out;
-}
-
-@keyframes menu-view-fade-in {
-   from {
-      opacity: 0;
-   }
-   to {
-      opacity: 1;
-   }
 }
 
 #player-panel {
@@ -156,7 +148,7 @@
 #back-from-name-btn,
 #back-from-help-btn,
 #back-from-stats-btn,
-#back-from-settings-btn {
+.settings-back-btn {
    position: relative;
    padding: 0;
    width: 42px;
@@ -171,7 +163,7 @@
 #back-from-name-btn::before,
 #back-from-help-btn::before,
 #back-from-stats-btn::before,
-#back-from-settings-btn::before {
+.settings-back-btn::before {
    content: "";
    position: absolute;
    top: 50%;
@@ -234,23 +226,6 @@
 
 #game-settings-dialog::backdrop {
    background: rgb(0 0 0 / 55%);
-}
-
-.game-settings-header {
-   display: flex;
-   align-items: center;
-   justify-content: space-between;
-   gap: 12px;
-   margin-bottom: 16px;
-}
-
-.game-settings-header h2 {
-   font-size: 20px;
-}
-
-#close-game-settings-btn {
-   width: auto;
-   padding: 6px 14px;
 }
 
 #leave-game-btn {
@@ -490,10 +465,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-   .menu-view {
-      animation: none;
-   }
-
    #menu-error {
       transition: none;
    }

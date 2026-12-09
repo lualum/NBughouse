@@ -1,4 +1,4 @@
-import { refreshDualBoardLayout } from "./game-ui";
+import { updateBoardLayout } from "./game-ui";
 import { stopPingUpdates } from "./sidebar-ui";
 import { stopTimeUpdates } from "./match-ui";
 import { roomExists } from "./room-api";
@@ -411,7 +411,7 @@ function setupSettingsView(): void {
         "#menu-setting-dual-board-ui",
         "dualBoardUI",
         false,
-        refreshDualBoardLayout,
+        updateBoardLayout,
     );
 
     setupGameSettingsDialog(settingsForm);

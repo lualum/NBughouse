@@ -12,10 +12,11 @@ document.addEventListener("DOMContentLoaded", () => {
     (function () {
         const session = initSession();
         initMenuSocket();
+        // The menu builds its background with the game board renderer.
+        initGameControls();
         initMenuControls();
         initGameSocket();
         initBotHost();
-        initGameControls();
         initSidebarControls();
         initChatControls();
 

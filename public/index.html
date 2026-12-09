@@ -193,7 +193,8 @@
 					</div>
 					<div id="menu-settings-section" class="menu-view hidden">
 						<div class="menu-view-topbar">
-							<button id="back-from-settings-btn" type="button" aria-label="Back"></button>
+							<button id="back-from-settings-btn" class="settings-back-btn" type="button"
+								aria-label="Back"></button>
 						</div>
 						<div class="menu-settings-form">
 							<label class="settings-field">
@@ -433,18 +434,23 @@
 						class="ui-icon ui-icon-arrow-left" aria-hidden="true"></span></button>
 				<span class="scroll-indicator">Board <span id="boardRange">1</span> of
 					<span id="totalBoards">1</span></span>
-				<button id="grid-toggle-btn" class="control-btn">
-					Grid View
+				<button id="grid-toggle-btn" class="control-btn" type="button" aria-label="Grid view"
+					aria-pressed="false" aria-keyshortcuts="G" title="Toggle grid view [G]">
+					<span class="ui-icon ui-icon-board-layout" aria-hidden="true"></span>
+				</button>
+				<button id="next-owned-board-btn" class="control-btn hidden" type="button"
+					aria-label="Jump to board" aria-keyshortcuts="H" title="Jump to board [H]">
+					<span class="ui-icon ui-icon-map-pin" aria-hidden="true"></span>
 				</button>
 				<button class="scroll-btn" id="scrollRight" type="button" aria-label="Next board"><span
 						class="ui-icon ui-icon-arrow-right" aria-hidden="true"></span></button>
 			</div>
 			<div id="game-area" class="hide-scrollbar"></div>
 		</div>
-		<dialog id="game-settings-dialog" aria-labelledby="game-settings-title">
-			<div class="game-settings-header">
-				<h2 id="game-settings-title">Personal settings</h2>
-				<button id="close-game-settings-btn" type="button" autofocus>Done</button>
+		<dialog id="game-settings-dialog" aria-label="Personal settings">
+			<div class="menu-view-topbar">
+				<button id="close-game-settings-btn" class="settings-back-btn" type="button"
+					aria-label="Close personal settings" autofocus></button>
 			</div>
 			<button id="leave-game-btn" type="button">Leave room</button>
 		</dialog>

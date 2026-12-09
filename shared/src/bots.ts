@@ -59,10 +59,6 @@ export function randomizeBotRoomHumans(room: Room, random: () => number = Math.r
     if (room.kind !== "bot" || room.status !== RoomStatus.LOBBY) return;
     const humans = [...room.players.values()].filter(player =>
         !player.isBot && player.status === PlayerStatus.CONNECTED);
-    for (let index = humans.length - 1; index > 0; index--) {
-        const target = Math.floor(random() * (index + 1));
-        [humans[index], humans[target]] = [humans[target], humans[index]];
-    }
     const assignedIDs = new Set<string>();
     const openSeats = room.game.matches.flatMap(match => {
         const color = match.getTeam(Color.WHITE) === Team.RED ? Color.WHITE : Color.BLACK;
@@ -71,8 +67,13 @@ export function randomizeBotRoomHumans(room: Room, random: () => number = Math.r
             assignedIDs.add(player.id);
             return [];
         }
+        match.removePlayer(color);
         return [{ match, color }];
     });
+    for (let index = humans.length - 1; index > 0; index--) {
+        const target = Math.floor(random() * (index + 1));
+        [humans[index], humans[target]] = [humans[target], humans[index]];
+    }
     humans.sort((a, b) => Number(assignedIDs.has(a.id)) - Number(assignedIDs.has(b.id)));
     const seatedHumans = humans.slice(0, openSeats.length);
     let board = 0;

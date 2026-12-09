@@ -4,6 +4,7 @@ import { Chess, Color, invertColor, PieceType } from "./chess";
 import {
     GameConfig,
     hasInitialBoardVariant,
+    isKungFuInitialBoard,
     normalizeInitialBoard,
 } from "./config";
 import { Player, PlayerStatus } from "./player";
@@ -56,6 +57,7 @@ export interface SerializedRoom {
     code: string;
     hostID: string | undefined;
     status: RoomStatus;
+    hasFinishedGame?: boolean;
     game: SerializedGame;
     chat: string;
     players: Record<string, Player>;
@@ -72,6 +74,7 @@ export class Room {
     players: Map<string, Player>;
     bannedPlayerIDs: Set<string>;
     status: RoomStatus;
+    hasFinishedGame = false;
     game: Game;
     chat: Chat;
     startedAt: number | undefined;
@@ -101,6 +104,7 @@ export class Room {
             code: this.code,
             hostID: this.hostID,
             status: this.status,
+            hasFinishedGame: this.hasFinishedGame,
             game: this.game.serialize(),
             chat: this.chat.serialize(),
             players: serializedPlayers,
@@ -116,6 +120,7 @@ export class Room {
         room.revision = data.revision ?? 0;
         room.hostID = data.hostID;
         room.status = data.status;
+        room.hasFinishedGame = data.hasFinishedGame === true;
         room.chat = Chat.deserialize(data.chat);
         room.bannedPlayerIDs = new Set(data.bannedPlayerIDs ?? []);
 
@@ -144,13 +149,19 @@ export class Room {
                 const seat = match.getPlayer(color);
                 const player = seat && this.players.get(seat.id);
                 if (player) match.setPlayer(player, color, match.isPlayerAssigned(color));
-                else match.removePlayer(color);
+                else if (!this.hasFinishedGame) match.removePlayer(color);
             }
     }
 
     addPlayer(player: Player): void {
         if (!this.hostID) this.hostID = player.id;
         this.players.set(player.id, player);
+
+        if (this.hasFinishedGame)
+            for (const match of this.game.matches)
+                for (const color of [Color.WHITE, Color.BLACK])
+                    if (match.getPlayer(color)?.id === player.id)
+                        match.setPlayer(player, color, match.isPlayerAssigned(color));
     }
 
     removePlayer(id: string, reassignHost = true): void {
@@ -194,6 +205,13 @@ export class Room {
         return this.players.get(id);
     }
 
+    canAssignPlayerToTeam(playerID: string, team: Team): boolean {
+        return !this.game.matches.some((match) => {
+            const opposingColor = match.getTeam(Color.WHITE) === team ? Color.BLACK : Color.WHITE;
+            return match.getPlayer(opposingColor)?.id === playerID && match.isPlayerAssigned(opposingColor);
+        });
+    }
+
     tryStartRoom(currentTime: number = Date.now()): boolean {
         if (this.status !== RoomStatus.LOBBY) return false;
         if (this.kind === "bot" && !this.game.matches.some(match =>
@@ -201,7 +219,7 @@ export class Room {
                 player && !player.isBot && player.status === PlayerStatus.CONNECTED))) return false;
 
         const assignPlayers =
-            this.game.config.playerAssignment === "random"
+            this.hasFinishedGame || this.game.config.playerAssignment === "random"
                 ? randomizeMatchPlayers
                 : fillEmptyMatchPlayers;
         if (this.kind !== "bot" && !assignPlayers(this.game.matches, this.connectedPlayers()))
@@ -214,6 +232,7 @@ export class Room {
             return false;
 
         this.status = RoomStatus.PLAYING;
+        this.hasFinishedGame = false;
         this.revision = 0;
         this.startedAt = currentTime;
 
@@ -222,6 +241,7 @@ export class Room {
             match.whiteTime = startingTime;
             match.blackTime = startingTime;
             match.lastMoveTime = currentTime;
+            match.queued = { moves: [], color: Color.WHITE };
             resetMatchChess(match, this.game.config.initialBoard);
         }
 
@@ -234,8 +254,12 @@ export class Room {
         );
     }
 
-    endRoom(winner?: Team): void {
+    endRoom(winner?: Team, finishedAt?: number): void {
+        if (finishedAt !== undefined && !isKungFuInitialBoard(this.game.config.initialBoard))
+            this.game.updateTime(finishedAt);
+
         this.status = RoomStatus.LOBBY;
+        this.hasFinishedGame = true;
         this.startedAt = undefined;
 
         if (winner) {
@@ -249,19 +273,19 @@ export class Room {
             }
         }
 
-        for (const player of this.players.values())
-            if (player.status === PlayerStatus.SPECTATING)
-                this.removePlayerFromBoards(player.id);
-
+        // Drop disconnected players from the lobby roster while retaining their finished-board tags.
         for (const [id, player] of this.players)
             if (player.status === PlayerStatus.DISCONNECTED)
-                this.removePlayer(id);
+                this.players.delete(id);
 
         const host = this.hostID ? this.players.get(this.hostID) : undefined;
         if (!host || host.status === PlayerStatus.DISCONNECTED)
             this.reassignHost();
 
-        this.resetLobbyMatches();
+        for (const match of this.game.matches) {
+            match.lastMoveTime = undefined;
+            match.queued = { moves: [], color: Color.WHITE };
+        }
     }
 
     updateConfig(config: Partial<GameConfig>): boolean {
@@ -803,7 +827,8 @@ export function randomizeMatchPlayers(
     random: () => number = Math.random,
 ): boolean {
     const playersByID = new Map<string, Player>();
-    for (const player of availablePlayers) playersByID.set(player.id, player);
+    for (const player of availablePlayers)
+        if (player.status === PlayerStatus.CONNECTED) playersByID.set(player.id, player);
 
     for (const match of matches) {
         if (
@@ -822,8 +847,14 @@ export function randomizeMatchPlayers(
     const result = randomizeUnassignedSeats(matches, players, random);
     if (result !== undefined) return result;
 
+    if (players.length < 2 || matches.length === 0) return false;
+
+    for (const match of matches) {
+        match.removePlayer(Color.WHITE);
+        match.removePlayer(Color.BLACK);
+    }
+
     const seatedPlayers = shuffle(players, random).slice(0, matches.length * 2);
-    if (seatedPlayers.length < 2) return false;
 
     // A team cannot contain more players than it has board positions. Keeping
     // the team sizes as close as possible also minimizes assignment imbalance.
@@ -878,6 +909,10 @@ function randomizeUnassignedSeats(
         team.newPlayers++;
     }
     if (teams.some(({ counts }) => counts.size === 0)) return false;
+
+    // Leave the displayed seats intact when the locked assignments prevent a start.
+    for (const { open } of teams)
+        for (const { match, color } of open) match.removePlayer(color);
 
     // Players with fewer boards get first claim on the remaining spots.
     for (const { open, counts } of teams) {

@@ -24,8 +24,7 @@ export function openLocalBotGame(session: LocalSession, options: BotOptions): vo
         session.game.publish(event, ...structuredClone(args));
     const snapshot = () => publish("joined-room", room.serialize());
     const end = (winner: Team | undefined, reason: string, now = Date.now()) => {
-        room.game.updateTime(now);
-        room.endRoom(winner);
+        room.endRoom(winner, now);
         publish("ended-room", winner, reason, now);
     };
     session.game.useLocal((event: string, ...args: any[]) => {

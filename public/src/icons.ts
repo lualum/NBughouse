@@ -1,4 +1,4 @@
-export function createIcon(name: "arrow-left" | "arrow-right" | "close"): HTMLSpanElement {
+export function createIcon(name: "arrow-left" | "arrow-right" | "close" | "lock"): HTMLSpanElement {
     const icon = document.createElement("span");
     icon.className = `ui-icon ui-icon-${name}`;
     icon.setAttribute("aria-hidden", "true");

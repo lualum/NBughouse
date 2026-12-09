@@ -37,6 +37,7 @@ export class BoardPieceRenderer {
         duration: number,
         move?: Move,
         suppressTravel = false,
+        boardScale = 1,
     ): void {
         const available = new Set(this.views);
         const matches = new Map<PieceTarget, PieceView>();
@@ -145,8 +146,8 @@ export class BoardPieceRenderer {
         // paint at the destination. Retargeting starts at the displayed origin.
         for (const { view, origin } of motions) {
             const destination = view.element.getBoundingClientRect();
-            const dx = origin.left - destination.left;
-            const dy = origin.top - destination.top;
+            const dx = (origin.left - destination.left) / boardScale;
+            const dy = (origin.top - destination.top) / boardScale;
             if (!dx && !dy) continue;
             view.element.classList.add("animating");
             const animation = view.element.animate([

@@ -34,13 +34,19 @@
    padding: calc(var(--square-size) * 0.235);
    width: 100%;
    min-height: 0;
+   overflow-x: hidden;
+}
+
+#game-area:not(.grid-mode) {
    overflow-x: auto;
+   scroll-snap-type: x mandatory;
 }
 
 #game-area.grid-mode {
    display: grid;
    align-content: center;
    justify-content: center;
+   justify-items: center;
    overflow-x: hidden;
    overflow-y: auto;
 }
@@ -51,6 +57,27 @@
 
 #game-area .match-container {
    margin-block: var(--plaque-height);
+}
+
+#game-area:not(.grid-mode) > .initial-board-group-snap-point {
+   scroll-snap-align: center;
+}
+
+#game-area:not(.grid-mode) > .gallery-board-snap-point {
+   scroll-snap-align: start;
+}
+
+#game-area:not(.grid-mode) > .match-container {
+   zoom: var(--gallery-scale, 1);
+}
+
+.gallery-board-snap-point,
+.initial-board-group-snap-point {
+   position: absolute;
+   top: 50%;
+   width: 0;
+   height: 1px;
+   pointer-events: none;
 }
 
 #game-area.grid-mode .match-container {
@@ -67,7 +94,6 @@
    position: relative;
    flex-direction: column;
    flex-shrink: 0;
-   filter: drop-shadow(var(--shadow-soft));
    border-radius: var(--radius-lg);
    background: var(--primary);
    min-width: calc(var(--square-size) * 8);
@@ -187,7 +213,7 @@
    z-index: 2;
    left: 50%;
    border-radius: var(--radius-sm);
-   background: var(--secondary);
+   background: var(--primary);
    padding: calc(var(--square-size) * 0.075) calc(var(--square-size) * 0.28);
    min-width: calc(var(--square-size) * 2.65);
    height: var(--plaque-height);
@@ -213,12 +239,6 @@
    text-overflow: ellipsis;
 }
 
-.assigned-player-seat .player-plaque-name {
-   text-decoration: underline;
-   text-decoration-thickness: 0.12em;
-   text-underline-offset: 0.12em;
-}
-
 .player-name-plaque.clearable-player-seat {
    pointer-events: auto;
    cursor: pointer;
@@ -238,6 +258,11 @@
    height: calc(var(--square-size) * 0.24);
 }
 
+.player-plaque-badge.ui-icon-lock {
+   width: calc(var(--square-size) * 0.21);
+   height: calc(var(--square-size) * 0.21);
+}
+
 .player-plaque-crown {
    object-fit: contain;
 }
@@ -248,7 +273,8 @@
    mask: var(--player-plaque-disconnected-icon) center / contain no-repeat;
 }
 
-.player-name-plaque[hidden] {
+.player-name-plaque[hidden],
+.player-plaque-badge[hidden] {
    display: none;
 }
 
@@ -610,24 +636,12 @@
    border-radius: 0 0 var(--radius-lg) var(--radius-lg);
 }
 
-body.assigning-player .player-seat-drop-zone {
+body[data-assigning-player] .player-seat-drop-zone {
    pointer-events: auto;
 }
 
-.player-seat-drop-zone.player-seat-drop-target::after {
-   content: "Assign here";
-   position: absolute;
-   z-index: 5;
-   inset: 0;
-   display: grid;
-   place-items: center;
-   border: 0.25vh solid var(--green);
-   border-radius: inherit;
+body[data-assigning-player] .player-seat-drop-target {
    background: color-mix(in srgb, var(--green) 78%, transparent);
-   color: var(--text);
-   font-size: 1.5vh;
-   font-weight: var(--font-weight-bold);
-   pointer-events: none;
 }
 
 .player-info.own-player-seat:hover,

@@ -604,13 +604,14 @@ function holdPiece(mouseEvent: MouseEvent): void {
     if (!pieceImg) return;
 
     const dragImg = pieceImg.cloneNode(true) as HTMLElement;
+    const { width, height } = pieceImg.getBoundingClientRect();
 
     dragImg.classList.add("dragged-piece");
-    dragImg.style.width = `${pieceImg.offsetWidth}px`;
-    dragImg.style.height = `${pieceImg.offsetHeight}px`;
+    dragImg.style.width = `${width}px`;
+    dragImg.style.height = `${height}px`;
 
-    const centerOffsetX = pieceImg.offsetWidth / 2;
-    const centerOffsetY = pieceImg.offsetHeight / 2;
+    const centerOffsetX = width / 2;
+    const centerOffsetY = height / 2;
 
     dragImg.style.left = `${mouseEvent.clientX - centerOffsetX}px`;
     dragImg.style.top = `${mouseEvent.clientY - centerOffsetY}px`;
@@ -945,8 +946,9 @@ export function updateUIChess(id: number): void {
         }
     }
 
-    const duckPending = !!gs.room.game.getMoveRules().duck && chess.duckPending;
-    const canPlaceDuck = duckPending && gs.room.status === RoomStatus.PLAYING &&
+    const duckPending = gs.room.status === RoomStatus.PLAYING &&
+        !!gs.room.game.getMoveRules().duck && chess.duckPending;
+    const canPlaceDuck = duckPending &&
         gs.room.game.matches[id].getPlayer(chess.turn)?.id === gs.player.id;
     boardElement.classList.toggle("duck-placement", canPlaceDuck);
     let prompt = boardElement.querySelector<HTMLElement>(".duck-placement-prompt");
@@ -1046,8 +1048,10 @@ export function updateUIChess(id: number): void {
     }
     const visualMove = visualMoves.get(id);
     visualMoves.delete(id);
+    const scale = Number(boardElement.closest<HTMLElement>(".match-container")
+        ?.style.getPropertyValue("--gallery-scale")) || 1;
     rendered.renderer.render(targets, getPieceAnimationDuration(),
-        visualMove?.move, visualMove?.suppressTravel);
+        visualMove?.move, visualMove?.suppressTravel, scale);
 
     const topColor = flipped ? Color.WHITE : Color.BLACK;
     const bottomColor = flipped ? Color.BLACK : Color.WHITE;
@@ -1400,11 +1404,16 @@ export function rememberLastMove(boardID: number, move: Move): void {
     visualMoves.set(boardID, { move, suppressTravel: false });
 }
 
-export function clearLastMoves(): void {
+export function clearBoardInteractions(): void {
     dropSelectedPiece();
     selected = undefined;
     rightDragStart = undefined;
     closeCaptureRecipientDialog();
+    closePromotionDialog();
+}
+
+export function clearLastMoves(): void {
+    clearBoardInteractions();
     lastMoves.clear();
     visualMoves.clear();
     for (const { renderer } of boardPieceRenderers.values()) renderer.clear();
@@ -1412,7 +1421,6 @@ export function clearLastMoves(): void {
     for (const timer of cooldownRefreshTimers.values())
         window.clearTimeout(timer);
     cooldownRefreshTimers.clear();
-    closePromotionDialog();
 }
 
 // MARK: Mouse Handlers

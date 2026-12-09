@@ -33,7 +33,8 @@
    font-size: 2.5vh;
 }
 
-#grid-toggle-btn {
+#grid-toggle-btn,
+#next-owned-board-btn {
    display: flex;
    justify-content: center;
    align-items: center;
@@ -45,9 +46,18 @@
    font-size: 0;
 }
 
-#grid-toggle-btn svg {
+#grid-toggle-btn .ui-icon,
+#next-owned-board-btn .ui-icon {
    width: 2.5vh;
    height: 2.5vh;
+}
+
+.ui-icon-board-layout {
+   --ui-icon: url("../assets/img/board-columns.svg");
+}
+
+#grid-toggle-btn[aria-pressed="true"] .ui-icon-board-layout {
+   --ui-icon: url("../assets/img/board-grid.svg");
 }
 
 /* Capture Recipient Dialog */

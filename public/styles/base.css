@@ -111,6 +111,14 @@ textarea {
    --ui-icon: url("../assets/img/close.svg");
 }
 
+.ui-icon-lock {
+   --ui-icon: url("../assets/img/lock.svg");
+}
+
+.ui-icon-map-pin {
+   --ui-icon: url("../assets/img/map-pin.svg");
+}
+
 /* Error messages */
 #menu-error,
 #lobby-error {

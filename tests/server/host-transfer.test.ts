@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Color } from "../../shared/src/chess";
 import { Player, PlayerStatus } from "../../shared/src/player";
-import { Room, RoomStatus } from "../../shared/src/room";
+import { Room, RoomStatus, Team } from "../../shared/src/room";
 import { setupHandlers } from "../../server/src/handlers";
 import { type GameSocket, io, rooms } from "../../server/src/state";
 
@@ -172,4 +172,59 @@ test("manual mode fills the opposing team when only one side has assigned seats"
         [friend.id, host.id],
         [host.id, friend.id],
     ]);
+});
+
+test("finished positions and unlocked tags stay visible until a valid rematch starts", (t) => {
+    const broadcasts: Event[] = [];
+    t.mock.method(io, "to", () => ({
+        emit: (name: string, ...args: unknown[]) => broadcasts.push({ name, args }),
+    }));
+    const room = new Room("TEST");
+    const host = new Player("host");
+    const friend = new Player("friend");
+    for (const player of [host, friend]) room.addPlayer(player);
+    room.updateConfig({ matchNum: 2, playerAssignment: "manual" });
+    const [first] = room.game.matches;
+    first.setPlayer(host, Color.WHITE);
+    first.setPlayer(friend, Color.BLACK);
+    const hostConnection = socketFor(room, host, broadcasts);
+    const move = { from: { loc: "board" as const, row: 6, col: 4 }, to: { loc: "board" as const, row: 4, col: 4 } };
+
+    assert.equal(room.tryStartRoom(1_000), true);
+    room.game.updateTime(1_100);
+    room.game.doMove(0, move, 1_100);
+    const finishedPosition = first.chess.serialize();
+    room.endRoom(Team.RED, 1_200);
+    assert.deepEqual(first.chess.serialize(), finishedPosition);
+    assert.equal(first.blackTime, 179_900);
+    assert.equal(first.lastMoveTime, undefined);
+
+    hostConnection.trigger("assign-player-board", host.id, 0, Color.BLACK);
+    assert.equal(first.whitePlayer, host);
+    assert.equal(first.blackPlayer, host);
+    assert.equal(first.isPlayerAssigned(Color.BLACK), true);
+    assert.equal(broadcasts.some(event => event.name === "p-left-board"), false);
+
+    const replica = Room.deserialize(room.serialize());
+    assert.equal(replica.hasFinishedGame, true);
+    assert.deepEqual(replica.game.matches[0].chess.serialize(), finishedPosition);
+    assert.equal(replica.game.matches[0].whitePlayer?.id, host.id);
+
+    hostConnection.trigger("assign-player-board", host.id, 0, Color.WHITE);
+    assert.equal(first.isPlayerAssigned(Color.WHITE), false);
+    friend.status = PlayerStatus.SPECTATING;
+    assert.equal(room.tryStartRoom(2_000), false);
+    assert.equal(first.whitePlayer, host);
+    assert.deepEqual(first.chess.serialize(), finishedPosition);
+
+    friend.status = PlayerStatus.CONNECTED;
+    assert.equal(room.tryStartRoom(3_000), true);
+    assert.equal(first.blackPlayer, host);
+    assert.equal(first.isPlayerAssigned(Color.BLACK), true);
+    assert.equal(room.hasFinishedGame, false);
+    assert.notDeepEqual(first.chess.serialize(), finishedPosition);
+    for (const match of room.game.matches) {
+        assert.equal(match.getPlayerTeam(Team.BLUE), host);
+        assert.equal(match.getPlayerTeam(Team.RED), friend);
+    }
 });

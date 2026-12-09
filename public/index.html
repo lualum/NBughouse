@@ -432,14 +432,15 @@
 			<div class="scroll-controls">
 				<button class="scroll-btn" id="scrollLeft" type="button" aria-label="Previous board"><span
 						class="ui-icon ui-icon-arrow-left" aria-hidden="true"></span></button>
-				<span class="scroll-indicator">Board <span id="boardRange">1</span> of
+				<span class="scroll-indicator">Board <span id="focusedBoard">1</span> of
 					<span id="totalBoards">1</span></span>
 				<button id="grid-toggle-btn" class="control-btn" type="button" aria-label="Grid view"
 					aria-pressed="false" aria-keyshortcuts="G" title="Toggle grid view [G]">
 					<span class="ui-icon ui-icon-board-layout" aria-hidden="true"></span>
 				</button>
 				<button id="next-owned-board-btn" class="control-btn hidden" type="button"
-					aria-label="Jump to board" aria-keyshortcuts="H" title="Jump to board [H]">
+					aria-label="Board navigation and follow mode" aria-keyshortcuts="H F" aria-pressed="false"
+					title="Jump to your board [H]. Double-click or press F to follow your turns.">
 					<span class="ui-icon ui-icon-map-pin" aria-hidden="true"></span>
 				</button>
 				<button class="scroll-btn" id="scrollRight" type="button" aria-label="Next board"><span

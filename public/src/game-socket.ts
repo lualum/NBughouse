@@ -10,11 +10,11 @@ import {
 } from "@shared/room";
 import {
     endGameUI,
-    focusInitialBoards,
     rebuildRoomBoardElements,
     showRoomElements,
     startGameUI,
     updateBoardLayout,
+    updateBoardPin,
 } from "./game-ui";
 import {
     updateUIAllChat,
@@ -73,7 +73,6 @@ export function initGameSocket(): void {
             startTimeUpdates();
         } else {
             endGameUI();
-            focusInitialBoards();
             stopTimeUpdates();
         }
 
@@ -118,6 +117,7 @@ export function initGameSocket(): void {
     gs.game.on("p-left-room", (id: string) => {
         gs.room.removePlayer(id);
         updateUIPlayerList();
+        updateBoardPin();
     });
 
     gs.game.on("p-set-name", (id: string, name: string) => {
@@ -206,6 +206,9 @@ export function initGameSocket(): void {
         (boardID: number, move: Move, newTime: number) => {
             const currentMatch = gs.room.game.matches[boardID];
             const rules = gs.room.game.getMoveRules();
+            const moverColor = currentMatch.chess.getPiece(move.from)?.color;
+            const isOwnMove = moverColor !== undefined &&
+                currentMatch.getPlayer(moverColor)?.id === gs.player.id;
 
             if (areClientClocksEnabled()) currentMatch.updateTime(newTime);
 
@@ -233,6 +236,8 @@ export function initGameSocket(): void {
             refreshMoveQueues();
             updateUITime();
             updateUIAllBoards();
+            // A duck move only completes the turn after the duck is placed.
+            updateBoardPin(isOwnMove && !currentMatch.chess.duckPending ? boardID : undefined);
         },
     );
 

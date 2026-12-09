@@ -52,6 +52,26 @@
    height: 2.5vh;
 }
 
+#next-owned-board-btn {
+   position: relative;
+}
+
+#next-owned-board-btn[aria-pressed="true"] {
+   --button-color: var(--green);
+}
+
+#next-owned-board-btn.has-turn::after {
+   position: absolute;
+   top: 0.35vh;
+   right: 0.35vh;
+   width: max(6px, 0.85vh);
+   height: max(6px, 0.85vh);
+   border-radius: 50%;
+   background: var(--red);
+   content: "";
+   pointer-events: none;
+}
+
 .ui-icon-board-layout {
    --ui-icon: url("../assets/img/board-columns.svg");
 }

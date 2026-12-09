@@ -212,31 +212,13 @@ function updateUIPlayerSlot(
     player: Player | undefined,
     color: Color,
 ): void {
-    const playerInfo = document.querySelector(
-        `#${side}-info-${boardID}`,
-    ) as HTMLElement;
     const humanSeat = gs.room.kind !== "bot" || isHumanBotSeat(gs.room, boardID, color);
     const inLobby = gs.room.status === RoomStatus.LOBBY;
     const assigned = getMatchInstance(boardID).isPlayerAssigned(color);
     const ownSeat = player?.id === gs.player.id;
 
-    playerInfo.classList.toggle(
-        "open-player-seat",
-        humanSeat && (!player || player.isBot) && inLobby,
-    );
-    playerInfo.dataset.color = String(color);
-    playerInfo.classList.toggle(
-        "own-player-seat",
-        ownSeat && gs.room.kind !== "bot" && inLobby,
-    );
-
-    playerInfo.onclick = null;
-    playerInfo.removeAttribute("aria-label");
-    playerInfo.onkeydown = null;
-    playerInfo.removeAttribute("role");
-    playerInfo.removeAttribute("tabindex");
-    const dropZone = playerInfo
-        .closest(".match-container")
+    const dropZone = document.querySelector(`.board[data-id="${boardID}"]`)
+        ?.closest(".match-container")
         ?.querySelector<HTMLElement>(`.player-seat-drop-zone-${side}`);
     if (dropZone) {
         dropZone.classList.remove("player-seat-drop-target");
@@ -275,20 +257,6 @@ function updateUIPlayerSlot(
 
     const leaveSeat = () => gs.game.send("leave-board", boardID, color, player?.id);
     const canClearAssignment = assigned && inLobby && (ownSeat || canHostAssign);
-    if (ownSeat && gs.room.kind !== "bot" && inLobby) {
-        playerInfo.onclick = leaveSeat;
-    }
-    if (playerInfo.onclick && !canClearAssignment) {
-        playerInfo.onkeydown = (event) => {
-            if (event.key === "Enter" || event.key === " ") {
-                event.preventDefault();
-                leaveSeat();
-            }
-        };
-        playerInfo.setAttribute("role", "button");
-        playerInfo.setAttribute("tabindex", "0");
-    }
-
     updatePlayerName(boardID, side, player, assigned, canClearAssignment ? leaveSeat : undefined);
 }
 

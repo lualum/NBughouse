@@ -4,6 +4,7 @@ import { Chess, Color, invertColor, PieceType } from "./chess";
 import {
     GameConfig,
     hasInitialBoardVariant,
+    isHalfPieceFactor,
     isKungFuInitialBoard,
     normalizeInitialBoard,
 } from "./config";
@@ -293,6 +294,8 @@ export class Room {
         let matchNumChanged = false;
         let timeBaseChanged = false;
         let initialBoardChanged = false;
+        let halfPieceFactorChanged = false;
+        const hadHalfPiece = hasInitialBoardVariant(this.game.config.initialBoard, "half-piece");
 
         if (typeof config.matchNum === "number") {
             const matchNum = clampInteger(
@@ -367,13 +370,12 @@ export class Room {
             changed = true;
         }
 
-        if (
-            (config.pocketShare === "color" ||
-                config.pocketShare === "shared" ||
-                config.pocketShare === "none") &&
-            this.game.config.pocketShare !== config.pocketShare
-        ) {
-            this.game.config.pocketShare = config.pocketShare;
+        const hasHalfPiece = hasInitialBoardVariant(this.game.config.initialBoard, "half-piece");
+        let pocketShare = config.pocketShare;
+        if (hasHalfPiece !== hadHalfPiece) pocketShare = hasHalfPiece ? "shared" : "none";
+        if ((pocketShare === "color" || pocketShare === "shared" || pocketShare === "none") &&
+            this.game.config.pocketShare !== pocketShare) {
+            this.game.config.pocketShare = pocketShare;
             changed = true;
         }
 
@@ -429,11 +431,19 @@ export class Room {
             }
         }
 
+        if (isHalfPieceFactor(config.halfPieceFactor) &&
+            this.game.config.halfPieceFactor !== config.halfPieceFactor) {
+            this.game.config.halfPieceFactor = config.halfPieceFactor;
+            halfPieceFactorChanged = true;
+            changed = true;
+        }
+
         if (!changed) return false;
 
         if (matchNumChanged) this.rebuildMatches();
-        else if (initialBoardChanged) this.resetLobbyMatches();
-        else if (timeBaseChanged) this.updateLobbyMatchTimes();
+        if (initialBoardChanged || (halfPieceFactorChanged && hasHalfPiece))
+            this.resetLobbyMatches();
+        else if (!matchNumChanged && timeBaseChanged) this.updateLobbyMatchTimes();
 
         return true;
     }
@@ -637,13 +647,18 @@ export class Game {
             const recipients = this.config.pocketShare === "none"
                 ? [move.captureRecipient ?? this.getCaptureRecipientBoards(matchID)[0]]
                 : this.matches.map((_, index) => index);
+            // Koedem needs all the original kings to remain in play for its win condition.
+            const koedemKing = result.captured.type === PieceType.KING &&
+                hasInitialBoardVariant(this.config.initialBoard, "koedem");
+            const factor = !koedemKing && hasInitialBoardVariant(this.config.initialBoard, "half-piece")
+                ? this.config.halfPieceFactor : 1;
             for (const index of recipients) {
                 if (index === undefined) continue;
                 const colors = this.config.pocketShare === "shared"
                     ? [Color.WHITE, Color.BLACK]
                     : [this.getTeamPocketColor(index, team)];
                 for (const color of colors)
-                    this.matches[index].chess.addToPocket({ ...result.captured, color });
+                    this.matches[index].chess.addToPocket({ ...result.captured, color }, factor);
             }
         }
 

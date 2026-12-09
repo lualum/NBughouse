@@ -4,13 +4,14 @@ import type {
     PromotionType,
     TimeType,
 } from "@shared/config";
-import { isKungFuInitialBoard } from "@shared/config";
+import { hasInitialBoardVariant, isHalfPieceFactor, isKungFuInitialBoard } from "@shared/config";
 import { RoomStatus } from "@shared/room";
 import { gs } from "./session";
 import { createSettingsSelect, syncHoverPreviewSelect } from "./settings-ui";
 
 let roomSettingsSaveTimeout: number | undefined;
 const roomSettingsSaveDelay = 300;
+const roomVariants = ["960", "koedem", "taijitu", "accolade", "duck", "half-piece"];
 
 export function initRoomSettingsUI(): void {
     const botLevelInput = document.querySelector<HTMLInputElement>("#setting-bot-level")!;
@@ -22,7 +23,6 @@ export function initRoomSettingsUI(): void {
     botSpeedInput.addEventListener("change", flushRoomSettingsSave);
     botSpeedInput.addEventListener("blur", flushRoomSettingsSave);
     const moreSettingsButton = document.querySelector("#more-room-settings-btn");
-    const variantsButton = document.querySelector("#room-variants-btn");
     const variantButtons = document.querySelectorAll<HTMLButtonElement>(
         ".room-variant-button",
     );
@@ -38,16 +38,7 @@ export function initRoomSettingsUI(): void {
     moreSettingsButton?.addEventListener("click", () => {
         const moreSettings = document.querySelector("#more-room-settings");
         const open = moreSettings?.classList.contains("hidden") ?? true;
-        if (open) setRoomVariantsOpen(false);
         setMoreRoomSettingsOpen(open);
-    });
-
-    variantsButton?.addEventListener("click", () => {
-        const variantButtonsPanel = document.querySelector("#room-variant-buttons");
-        const open = variantButtonsPanel?.classList.contains("hidden") ?? true;
-
-        setMoreRoomSettingsOpen(false);
-        setRoomVariantsOpen(open);
     });
 
     for (const selector of [
@@ -56,6 +47,7 @@ export function initRoomSettingsUI(): void {
         "#setting-time-bonus",
         "#setting-piece-cooldown",
         "#setting-pocket-cooldown",
+        "#setting-half-piece-factor",
         "#setting-initial-board-fen",
         "#setting-pawn-drop-ranks",
     ])
@@ -71,6 +63,7 @@ export function initRoomSettingsUI(): void {
         "#setting-time-shared",
         "#setting-piece-cooldown",
         "#setting-pocket-cooldown",
+        "#setting-half-piece-factor",
         "#setting-initial-board-mode",
         "#setting-initial-board-fen",
         "#setting-drop-aggression",
@@ -84,6 +77,8 @@ export function initRoomSettingsUI(): void {
 
     timeBonusInput?.addEventListener("keydown", stopRoomSettingsInputShortcut);
     timeSharedInput?.addEventListener("keydown", stopRoomSettingsInputShortcut);
+    document.querySelector("#setting-half-piece-factor")
+        ?.addEventListener("keydown", stopRoomSettingsInputShortcut);
     initialBoardFenInput?.addEventListener(
         "keydown",
         stopRoomSettingsInputShortcut,
@@ -110,15 +105,16 @@ export function initRoomSettingsUI(): void {
             )
                 return;
 
-            setInitialBoardUI(
-                initialBoardModeSelect,
-                initialBoardFenInput,
-                toggleInitialBoardVariant(
-                    initialBoardModeSelect.dataset.initialBoard ??
-                        initialBoardModeSelect.value,
-                    variant,
-                ),
+            const initialBoard = toggleInitialBoardVariant(
+                initialBoardModeSelect.dataset.initialBoard ?? initialBoardModeSelect.value,
+                variant,
             );
+            setInitialBoardUI(initialBoardModeSelect, initialBoardFenInput, initialBoard);
+            if (variant === "half-piece") {
+                const pocketShareSelect = document.querySelector<HTMLSelectElement>("#setting-pocket-share")!;
+                pocketShareSelect.value = hasInitialBoardVariant(initialBoard, variant) ? "shared" : "none";
+                syncHoverPreviewSelect(pocketShareSelect);
+            }
             syncInitialBoardFenVisibility(
                 initialBoardModeSelect,
                 initialBoardFenInput,
@@ -191,26 +187,6 @@ export function setMoreRoomSettingsOpen(open: boolean): void {
         moreSettingsButton.textContent = open ? "Less settings" : "More settings";
 }
 
-export function setRoomVariantsOpen(open: boolean): void {
-    const variantsButton = document.querySelector(
-        "#room-variants-btn",
-    ) as HTMLButtonElement | null;
-    const variantButtonsPanel = document.querySelector("#room-variant-buttons");
-    const chatMessages = document.querySelector("#chat-messages");
-    const chatSection = document.querySelector("#chat-section");
-
-    variantButtonsPanel?.classList.toggle("hidden", !open);
-    chatMessages?.classList.toggle("hidden", open);
-    chatSection?.classList.toggle("variants-open", open);
-    variantsButton?.setAttribute("aria-expanded", open.toString());
-    if (variantsButton) {
-        const label = open ? "Hide variants" : "Show variants";
-        variantsButton.textContent = label;
-        variantsButton.setAttribute("aria-label", label);
-        variantsButton.title = label;
-    }
-}
-
 export function updateRoomSettingsUI(): void {
     if (!gs.room) return;
 
@@ -253,9 +229,7 @@ export function updateRoomSettingsUI(): void {
     const pocketShareSelect = document.querySelector(
         "#setting-pocket-share",
     ) as HTMLSelectElement;
-    const variantsButton = document.querySelector(
-        "#room-variants-btn",
-    ) as HTMLButtonElement;
+    const halfPieceFactorInput = document.querySelector<HTMLInputElement>("#setting-half-piece-factor")!;
     const variantButtons = document.querySelectorAll<HTMLButtonElement>(
         ".room-variant-button",
     );
@@ -266,6 +240,7 @@ export function updateRoomSettingsUI(): void {
     timeBonusInput.value = gs.room.game.config.timeBonus.toString();
     pieceCooldownInput.value = gs.room.game.config.pieceCooldown.toString();
     pocketCooldownInput.value = gs.room.game.config.pocketCooldown.toString();
+    halfPieceFactorInput.value = gs.room.game.config.halfPieceFactor.toString();
     timeTypeSelect.value = gs.room.game.config.timeType;
     timeSharedInput.checked = gs.room.game.config.timeShared;
     setInitialBoardUI(
@@ -301,12 +276,8 @@ export function updateRoomSettingsUI(): void {
     matchInput.min = isBot ? "2" : "1";
     matchInput.max = isBot ? "3" : "8";
     timeSharedInput.closest("label")?.classList.toggle("hidden", isBot);
-    variantsButton.classList.toggle("hidden", isBot);
     document.querySelector("#more-room-settings-btn")?.classList.toggle("hidden", isBot);
-    if (isBot) {
-        setMoreRoomSettingsOpen(false);
-        setRoomVariantsOpen(false);
-    }
+    if (isBot) setMoreRoomSettingsOpen(false);
     const clockSettingsLocked = isKungFuInitialBoard(
         gs.room.game.config.initialBoard,
     );
@@ -314,12 +285,12 @@ export function updateRoomSettingsUI(): void {
         matchInput,
         pieceCooldownInput,
         pocketCooldownInput,
+        halfPieceFactorInput,
         initialBoardFenInput,
         pawnDropRanksInput,
         ...variantButtons,
     ])
         element.disabled = !editable || (isBot && element !== matchInput);
-    variantsButton.disabled = false;
     for (const select of [
         timeTypeSelect,
         initialBoardModeSelect,
@@ -433,6 +404,7 @@ function saveRoomSettings(): void {
     const timeBonus = readNumberSetting(timeBonusInput);
     const pieceCooldown = readNumberSetting(pieceCooldownInput);
     const pocketCooldown = readNumberSetting(pocketCooldownInput);
+    const halfPieceFactor = document.querySelector<HTMLInputElement>("#setting-half-piece-factor")!.valueAsNumber;
     if (
         matchNum === undefined ||
         (!clockSettingsLocked && timeBase === undefined) ||
@@ -446,6 +418,7 @@ function saveRoomSettings(): void {
         matchNum,
         pieceCooldown,
         pocketCooldown,
+        halfPieceFactor: isHalfPieceFactor(halfPieceFactor) ? halfPieceFactor : undefined,
         playerAssignment: gs.room.game.config.playerAssignment,
         initialBoard,
         dropAggression: dropAggressionSelect.value as DropAggression,
@@ -491,6 +464,8 @@ function syncRoomVariantButtons(
         initialBoardModeSelect?.value ??
         "default";
     const activeVariants = parseInitialBoardVariants(initialBoard);
+    document.querySelector("#setting-half-piece-factor")?.closest(".settings-field")
+        ?.classList.toggle("hidden", !activeVariants.has("half-piece"));
 
     for (const selector of [
         "#setting-piece-cooldown",
@@ -534,24 +509,11 @@ function toggleInitialBoardVariant(
 
 function parseInitialBoardVariants(initialBoard: string): Set<string> {
     const normalized = initialBoard === "random" ? "960" : initialBoard;
-    return new Set(
-        normalized
-            .split("+")
-            .filter(
-                (current) =>
-                    current === "960" ||
-                    current === "koedem" ||
-                    current === "taijitu" ||
-                    current === "accolade" ||
-                    current === "duck",
-            ),
-    );
+    return new Set(normalized.split("+").filter((variant) => roomVariants.includes(variant)));
 }
 
 function serializeInitialBoardVariants(variants: Set<string>): string {
-    const orderedVariants = ["960", "koedem", "taijitu", "accolade", "duck"].filter(
-        (variant) => variants.has(variant),
-    );
+    const orderedVariants = roomVariants.filter((variant) => variants.has(variant));
     return orderedVariants.length ? orderedVariants.join("+") : "default";
 }
 

@@ -58,6 +58,8 @@
 
 #next-owned-board-btn[aria-pressed="true"] {
    --button-color: var(--green);
+   box-shadow: none;
+   transform: translateY(var(--shadow-bottom-size));
 }
 
 #next-owned-board-btn.has-turn::after {

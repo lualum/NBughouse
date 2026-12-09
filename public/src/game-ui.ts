@@ -263,7 +263,7 @@ function getBoardIndices(matches: HTMLElement[], boardIDs: number[]): number[] {
     );
 }
 
-function focusInitialBoards(controlledBoardIDs: number[]): void {
+function focusInitialBoards(controlledBoardIDs: number[], slide: boolean): void {
     if (gridMode) return;
 
     const { area } = scrollControls;
@@ -275,6 +275,14 @@ function focusInitialBoards(controlledBoardIDs: number[]): void {
     let lastIndex = firstIndex;
     if (layoutRoomStatus !== RoomStatus.PLAYING) {
         while (controlledIndices.includes(lastIndex + 1)) lastIndex++;
+    }
+
+    if (slide && maxScrollLeft) {
+        const target = scrollBoardsLayout[firstIndex].snapLeft;
+        // Keep the current snap point available while the gallery leaves it.
+        if (Math.abs(target - area.scrollLeft) <= navigationTolerance) clearInitialGroupSnapPoint();
+        scrollToBoard(firstIndex);
+        return;
     }
 
     clearInitialGroupSnapPoint();
@@ -497,26 +505,8 @@ export function updateBoardLayout(): void {
 
     const status = gs.room?.status;
     const playing = status === RoomStatus.PLAYING;
-    const matches = playing
-        ? getPlayingBoardOrder(roomMatches, controlledBoardIDs, playerID).map((id) => matchesByID[id])
-        : matchesByID;
+    const finished = gs.room?.hasFinishedGame;
     const useDualBoardUI = boardCount === 2 && playing && gs.settings.dualBoardUI;
-    const statusChanged = layoutRoomStatus !== status;
-    const orderChanged = matches.some((match, index) => match !== layoutMatches[index]);
-    const shouldFocus = orderChanged || (statusChanged && playing);
-    const layoutChanged = statusChanged || orderChanged ||
-        gameArea.classList.contains("dual-board-ui") !== useDualBoardUI;
-    const previousBounds = layoutChanged && layoutMatches.length === boardCount &&
-        !window.matchMedia("(prefers-reduced-motion: reduce)").matches
-        ? layoutMatches.map((match) => match.getBoundingClientRect())
-        : [];
-    if (layoutChanged)
-        for (const match of layoutMatches) boardLayoutAnimations.get(match)?.cancel();
-
-    layoutMatches = matches;
-    layoutRoomStatus = status;
-    gameArea.classList.toggle("dual-board-ui", useDualBoardUI);
-    for (const [index, match] of matches.entries()) match.style.order = String(index);
 
     const style = getComputedStyle(gameArea);
     const paddingLeft = readPixelValue(style.paddingLeft);
@@ -536,12 +526,56 @@ export function updateBoardLayout(): void {
     // externally positioned player plaques are also part of its visual height.
     const visualRatio = 8 / (10 + plaqueHeightBoardRatio * 16);
 
+    let columnCount = boardCount;
+    let gridWidth = 0;
+    if (gridMode && !useDualBoardUI) {
+        columnCount = 1;
+        for (let columns = 1; columns <= boardCount; columns++) {
+            const rows = Math.ceil(boardCount / columns);
+            const width = Math.min(
+                (availableWidth - columnGap * (columns - 1)) / columns,
+                ((availableHeight - rowGap * (rows - 1)) * visualRatio) / rows,
+            );
+            if (width > gridWidth) {
+                gridWidth = width;
+                columnCount = columns;
+            }
+        }
+    }
+
+    let matches = matchesByID;
+    if (finished && layoutMatches.length === boardCount) {
+        // Keep each finished position where the player last saw it.
+        matches = layoutMatches;
+    } else if (playing || finished) {
+        matches = getPlayingBoardOrder(roomMatches, controlledBoardIDs, playerID, columnCount)
+            .map((id) => matchesByID[id]);
+    }
+    const statusChanged = layoutRoomStatus !== status;
+    const orderChanged = matches.some((match, index) => match !== layoutMatches[index]);
+    const startingPlay = statusChanged && playing && layoutRoomStatus !== undefined;
+    const shouldFocus = layoutMatches.length === 0 || startingPlay || (playing && orderChanged);
+    const layoutChanged = statusChanged || orderChanged ||
+        gameArea.classList.contains("dual-board-ui") !== useDualBoardUI;
+    const previousBounds = layoutChanged && layoutMatches.length === boardCount &&
+        (gridMode || !maxScrollLeft) &&
+        !window.matchMedia("(prefers-reduced-motion: reduce)").matches
+        ? layoutMatches.map((match) => match.getBoundingClientRect())
+        : [];
+    if (layoutChanged)
+        for (const match of layoutMatches) boardLayoutAnimations.get(match)?.cancel();
+
+    layoutMatches = matches;
+    layoutRoomStatus = status;
+    gameArea.classList.toggle("dual-board-ui", useDualBoardUI);
+    for (const [index, match] of matches.entries()) match.style.order = String(index);
+
     if (!gridMode) {
         const width = Math.max(0, Math.min(availableWidth, availableHeight * visualRatio));
         for (const match of matches) setBoardSize(match, width);
         refreshScrollLayout(matches, width, columnGap, paddingLeft, paddingRight);
-        if (shouldFocus) focusInitialBoards(controlledBoardIDs);
-        animateBoardLayout(matches, previousBounds);
+        if (shouldFocus) focusInitialBoards(controlledBoardIDs, startingPlay);
+        if (!maxScrollLeft) animateBoardLayout(matches, previousBounds);
         return;
     }
 
@@ -562,25 +596,11 @@ export function updateBoardLayout(): void {
         setBoardSize(matches[0], normalWidth);
         setBoardSize(matches[1], normalWidth * secondaryScale);
     } else {
-        let bestWidth = 0;
-        let bestCols = 1;
-
-        for (let cols = 1; cols <= boardCount; cols++) {
-            const rows = Math.ceil(boardCount / cols);
-            const width = Math.min(
-                (availableWidth - columnGap * (cols - 1)) / cols,
-                ((availableHeight - rowGap * (rows - 1)) * visualRatio) / rows,
-            );
-            if (width > bestWidth) {
-                bestWidth = width;
-                bestCols = cols;
-            }
-        }
-
-        gameArea.style.gridTemplateColumns = `repeat(${bestCols}, auto)`;
-        for (const match of matches) setBoardSize(match, bestWidth);
+        gameArea.style.gridTemplateColumns = `repeat(${columnCount}, auto)`;
+        for (const match of matches) setBoardSize(match, gridWidth);
     }
 
+    if (startingPlay) clearInitialGroupSnapPoint();
     animateBoardLayout(matches, previousBounds);
     refreshScrollLayout(matches);
 }
@@ -594,19 +614,19 @@ function animateBoardLayout(matches: HTMLElement[], previousBounds: DOMRect[]): 
             continue;
 
         const scale = before.width / after.width;
-        const left = gridMode ? before.left - after.left : 0;
-        const top = gridMode ? before.top - after.top : 0;
+        const zoom = gridMode ? 1 : scrollBoardsLayout[index].scale;
+        const left = (before.left - after.left) / zoom;
+        const top = (before.top - after.top) / zoom;
         if (Math.abs(before.width - after.width) < 0.5 && Math.abs(left) < 0.5 && Math.abs(top) < 0.5)
             continue;
 
-        const transformOrigin = gridMode ? "top left" : "center";
         const animation = element.animate(
             [
                 {
-                    transformOrigin,
+                    transformOrigin: "top left",
                     transform: `translate(${left}px, ${top}px) scale(${scale})`,
                 },
-                { transformOrigin, transform: "none" },
+                { transformOrigin: "top left", transform: "none" },
             ],
             { duration: 500, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
         );

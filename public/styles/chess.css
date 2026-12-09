@@ -65,6 +65,7 @@
 
 #game-area:not(.grid-mode) > .gallery-board-snap-point {
    scroll-snap-align: start;
+   scroll-snap-stop: always;
 }
 
 #game-area:not(.grid-mode) > .match-container {
@@ -177,6 +178,32 @@
 .pocket-piece .piece {
    width: calc(var(--square-size) * 0.941);
    height: calc(var(--square-size) * 0.941);
+}
+
+.partial-piece {
+   --piece-progress: 0.5turn;
+   mask-image: conic-gradient(black 0turn var(--piece-progress), rgb(0 0 0 / 25%) var(--piece-progress) 1turn);
+}
+
+.pocket-piece .piece.partial-piece {
+   pointer-events: none;
+}
+
+.pocket-piece.has-remainder {
+   justify-content: flex-start;
+}
+
+.pocket-piece.has-remainder .piece:not(.partial-piece) {
+   width: 74%;
+   height: 74%;
+}
+
+.pocket-piece .piece.pocket-piece-remainder {
+   position: absolute;
+   right: 0;
+   bottom: 0;
+   width: 48%;
+   height: 48%;
 }
 
 .pocket-piece.cooling .piece {
@@ -613,10 +640,6 @@
    font-variant-numeric: tabular-nums;
 }
 
-.player-info.own-player-seat {
-   cursor: pointer;
-}
-
 .player-seat-drop-zone {
    position: absolute;
    z-index: 10;
@@ -642,10 +665,4 @@ body[data-assigning-player] .player-seat-drop-zone {
 
 body[data-assigning-player] .player-seat-drop-target {
    background: color-mix(in srgb, var(--green) 78%, transparent);
-}
-
-.player-info.own-player-seat:hover,
-.player-info.own-player-seat:focus-visible {
-   background: var(--surface-raised);
-   outline: none;
 }

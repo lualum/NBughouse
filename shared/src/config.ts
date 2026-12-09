@@ -11,6 +11,11 @@ export type DropAggression = "no-check" | "no-mate" | "mate";
 export type PromotionType = "upgrade" | "steal";
 
 export const kungFuGameLimitSeconds = 60 * 60;
+export const defaultHalfPieceFactor = 2;
+
+export function isHalfPieceFactor(value: unknown): value is number {
+    return typeof value === "number" && Number.isSafeInteger(value) && value > 0;
+}
 
 export function hasInitialBoardVariant(
     initialBoard: InitialBoard,
@@ -58,6 +63,8 @@ export class GameConfig {
     pieceCooldown: number;
     /** Pocket drop cooldown in seconds */
     pocketCooldown: number;
+    /** Captures of the same type needed to earn a whole pocket piece. */
+    halfPieceFactor: number;
 
     constructor(
         matchNumber: number = 2,
@@ -73,6 +80,7 @@ export class GameConfig {
         pawnDropRanks: string = "2-7",
         pieceCooldown: number = 10,
         pocketCooldown: number = 10,
+        halfPieceFactor: number = defaultHalfPieceFactor,
     ) {
         this.matchNum = matchNumber;
         this.timeBase = timeBase;
@@ -87,6 +95,8 @@ export class GameConfig {
         this.pawnDropRanks = pawnDropRanks;
         this.pieceCooldown = pieceCooldown;
         this.pocketCooldown = pocketCooldown;
+        this.halfPieceFactor = isHalfPieceFactor(halfPieceFactor)
+            ? halfPieceFactor : defaultHalfPieceFactor;
     }
 
     serialize(): Record<string, unknown> {
@@ -104,6 +114,7 @@ export class GameConfig {
             "pawn-drop-ranks": this.pawnDropRanks,
             "piece-cooldown": this.pieceCooldown,
             "pocket-cooldown": this.pocketCooldown,
+            "half-piece-factor": this.halfPieceFactor,
         };
     }
 
@@ -127,6 +138,7 @@ export class GameConfig {
                 : "mate";
         const promotionType =
             data["promotion-type"] === "steal" ? "steal" : "upgrade";
+        const halfPieceFactor = data["half-piece-factor"];
 
         return new GameConfig(
             (data["match-num"] ?? 2) as number,
@@ -144,6 +156,7 @@ export class GameConfig {
                 : "2-7",
             (data["piece-cooldown"] ?? 10) as number,
             (data["pocket-cooldown"] ?? 10) as number,
+            isHalfPieceFactor(halfPieceFactor) ? halfPieceFactor : defaultHalfPieceFactor,
         );
     }
 }

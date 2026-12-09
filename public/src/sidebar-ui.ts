@@ -10,7 +10,6 @@ import { isLatestWinner } from "./match-ui";
 import {
     initRoomSettingsUI,
     setMoreRoomSettingsOpen,
-    setRoomVariantsOpen,
     updateRoomSettingsUI,
 } from "./room-settings-ui";
 import { gs } from "./session";
@@ -49,7 +48,6 @@ function initSidebarTabs(): void {
         settingsPanel?.classList.remove("hidden");
         playersPanel?.classList.add("hidden");
         setMoreRoomSettingsOpen(false);
-        setRoomVariantsOpen(false);
         updateRoomSettingsUI();
     });
 }
@@ -173,7 +171,6 @@ export function resetSidebarUI(): void {
     const settingsTabButton = document.querySelector("#settings-tab-btn");
     const playersPanel = document.querySelector("#players-tab-panel");
     const settingsPanel = document.querySelector("#settings-tab-panel");
-    const chatSection = document.querySelector("#chat-section");
 
     sidebarTabs?.classList.remove("settings-active");
     playersTabButton?.classList.add("active");
@@ -181,8 +178,6 @@ export function resetSidebarUI(): void {
     playersPanel?.classList.remove("hidden");
     settingsPanel?.classList.add("hidden");
     setMoreRoomSettingsOpen(false);
-    setRoomVariantsOpen(false);
-    chatSection?.classList.remove("hidden");
 }
 
 export function updateStartButton(): void {

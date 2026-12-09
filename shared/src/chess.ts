@@ -2,6 +2,8 @@ export interface SerializedChess {
     board: Board;
     whitePocket: Record<PieceType, number>;
     blackPocket: Record<PieceType, number>;
+    whitePocketParts?: Partial<Record<PieceType, number>>;
+    blackPocketParts?: Partial<Record<PieceType, number>>;
     boardCooldowns?: number[][];
     whitePocketCooldown?: number;
     blackPocketCooldown?: number;
@@ -35,6 +37,8 @@ export class Chess {
     board: Board = [];
     whitePocket: Map<PieceType, number> = new Map();
     blackPocket: Map<PieceType, number> = new Map();
+    private whitePocketParts = new Map<PieceType, number>();
+    private blackPocketParts = new Map<PieceType, number>();
     boardCooldowns: number[][] = createCooldownBoard();
     whitePocketCooldown: number = 0;
     blackPocketCooldown: number = 0;
@@ -63,6 +67,8 @@ export class Chess {
         chess.board = this.board.map((row) => [...row]);
         chess.whitePocket = new Map(this.whitePocket);
         chess.blackPocket = new Map(this.blackPocket);
+        chess.whitePocketParts = new Map(this.whitePocketParts);
+        chess.blackPocketParts = new Map(this.blackPocketParts);
         chess.boardCooldowns = this.boardCooldowns.map((row) => [...row]);
         chess.whitePocketCooldown = this.whitePocketCooldown;
         chess.blackPocketCooldown = this.blackPocketCooldown;
@@ -94,6 +100,8 @@ export class Chess {
                 PieceType,
                 number
             >,
+            whitePocketParts: this.whitePocketParts.size ? Object.fromEntries(this.whitePocketParts) : undefined,
+            blackPocketParts: this.blackPocketParts.size ? Object.fromEntries(this.blackPocketParts) : undefined,
             boardCooldowns: this.boardCooldowns,
             whitePocketCooldown: this.whitePocketCooldown,
             blackPocketCooldown: this.blackPocketCooldown,
@@ -125,6 +133,11 @@ export class Chess {
         for (const [key, value] of Object.entries(data.blackPocket))
             chess.blackPocket.set(key as PieceType, value);
 
+        for (const [key, value] of Object.entries(data.whitePocketParts ?? {}))
+            chess.whitePocketParts.set(key as PieceType, value);
+        for (const [key, value] of Object.entries(data.blackPocketParts ?? {}))
+            chess.blackPocketParts.set(key as PieceType, value);
+
         chess.boardCooldowns = normalizeCooldownBoard(data.boardCooldowns);
         chess.whitePocketCooldown = data.whitePocketCooldown ?? 0;
         chess.blackPocketCooldown = data.blackPocketCooldown ?? 0;
@@ -150,6 +163,8 @@ export class Chess {
         this.lastRepetitionPosition = undefined;
         this.whitePocket = new Map();
         this.blackPocket = new Map();
+        this.whitePocketParts.clear();
+        this.blackPocketParts.clear();
         this.boardCooldowns = createCooldownBoard();
         this.whitePocketCooldown = 0;
         this.blackPocketCooldown = 0;
@@ -191,7 +206,7 @@ export class Chess {
 
     /** Position identity excludes clocks and cooldown timestamps. */
     getRepetitionPosition(rules: MoveRules = {}): string {
-        const pocket = (color: Color) => [...this.getPocket(color)]
+        const orderedPocket = (pieces: ReadonlyMap<PieceType, number>) => [...pieces]
             .filter(([, count]) => count > 0)
             .sort(([a], [b]) => a.localeCompare(b));
         // An en passant marker matters only when a legal capture is available.
@@ -207,16 +222,19 @@ export class Chess {
                     this.isLegal({ from, to: ep }, false, rules);
             });
         });
-        return JSON.stringify([
+        const position = [
             this.board.map(row => row.map(piece => piece
                 ? [piece.type, piece.color, piece.combinedWith ?? null] : null)),
-            pocket(Color.WHITE), pocket(Color.BLACK), this.turn, this.duckPending,
+            orderedPocket(this.whitePocket), orderedPocket(this.blackPocket), this.turn, this.duckPending,
             this.whiteCastleShort ? this.whiteCastleShortRookCol : null,
             this.whiteCastleLong ? this.whiteCastleLongRookCol : null,
             this.blackCastleShort ? this.blackCastleShortRookCol : null,
             this.blackCastleLong ? this.blackCastleLongRookCol : null,
             legalEnPassant ? [ep.row, ep.col] : null,
-        ]);
+        ];
+        if (this.whitePocketParts.size || this.blackPocketParts.size)
+            position.push(orderedPocket(this.whitePocketParts), orderedPocket(this.blackPocketParts));
+        return JSON.stringify(position);
     }
 
     /** Record changed positions only; unrelated boards do not add occurrences. */
@@ -235,6 +253,11 @@ export class Chess {
 
     getPocket(color: Color): Map<PieceType, number> {
         return color ? this.whitePocket : this.blackPocket;
+    }
+
+    /** Unfinished pieces, counted in capture units. */
+    getPocketParts(color: Color): ReadonlyMap<PieceType, number> {
+        return color ? this.whitePocketParts : this.blackPocketParts;
     }
 
     getPiece(pos: Position): Piece | undefined {
@@ -273,10 +296,10 @@ export class Chess {
         return this.getPocketCooldown(pos.color) <= currentTime;
     }
 
-    addToPocket(piece: Piece): void {
+    addToPocket(piece: Piece, factor = 1): void {
         if (piece.combinedWith) {
-            this.addToPocket({ type: PieceType.KNIGHT, color: piece.color });
-            this.addToPocket({ type: piece.combinedWith, color: piece.color });
+            this.addToPocket({ type: PieceType.KNIGHT, color: piece.color }, factor);
+            this.addToPocket({ type: piece.combinedWith, color: piece.color }, factor);
             return;
         }
 
@@ -285,6 +308,15 @@ export class Chess {
             piece.type === PieceType.PROMOTED_QUEEN
                 ? PieceType.PAWN
                 : piece.type;
+        if (factor > 1) {
+            const parts = piece.color ? this.whitePocketParts : this.blackPocketParts;
+            const count = (parts.get(typeToAdd) ?? 0) + 1;
+            if (count < factor) {
+                parts.set(typeToAdd, count);
+                return;
+            }
+            parts.delete(typeToAdd);
+        }
         pocket.set(typeToAdd, (pocket.get(typeToAdd) || 0) + 1);
     }
 

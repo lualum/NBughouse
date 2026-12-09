@@ -486,18 +486,6 @@
    box-shadow: none;
 }
 
-.room-variants-btn {
-   --button-color: var(--blue);
-
-   padding: 0.9vh 1vh;
-   width: 100%;
-   font-size: 1.7vh;
-}
-
-.room-variants-btn[aria-expanded="true"] {
-   --button-color: color-mix(in srgb, var(--blue), white 12%);
-}
-
 .room-variant-buttons {
    display: grid;
    grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -530,7 +518,12 @@
    filter: invert(1);
 }
 
-.room-variant-button .variant-accolade-icon {
+.room-variant-button[data-initial-board="taijitu"] img,
+.room-variant-button[data-initial-board="half-piece"] img {
+   filter: none;
+}
+
+.room-variant-button .variant-piece-icon {
    position: relative;
    width: 2.8vh;
    height: 2.8vh;
@@ -539,7 +532,7 @@
    background-size: contain;
 }
 
-.room-variant-button .variant-accolade-icon .accolade-badge {
+.room-variant-button .variant-piece-icon .accolade-badge {
    right: -18%;
    bottom: -12%;
    width: 48%;
@@ -553,8 +546,10 @@
 }
 
 .settings-divider {
+   flex-shrink: 0;
+   border: 0;
    border-top: 0.16vh solid var(--primary);
-   margin: 0.75vh 0 0.25vh;
+   margin: 0;
 }
 
 #room-settings-note {

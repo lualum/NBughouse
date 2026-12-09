@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Color, PieceType } from "../../shared/src/chess";
 import { GameConfig } from "../../shared/src/config";
-import { Game, Match, Team } from "../../shared/src/room";
+import { Game, Match, Room, Team } from "../../shared/src/room";
 import { drop, gameFor, move, play } from "../helpers";
 
 function threeBoards(variant = "default") {
@@ -125,4 +125,96 @@ test("A pooled king is counted once for Koedem, regardless of how many pockets d
         match.chess.getPocket(color).set(PieceType.KING, 2);
     }
     assert.equal(game.checkKingAccumulation(), undefined);
+});
+
+test("Half Piece uses a saved positive integer factor and defaults to two", () => {
+    const room = new Room("half-piece");
+    assert.equal(room.game.config.halfPieceFactor, 2);
+    for (const factor of [0, -1, 1.5, Infinity, NaN]) {
+        assert.equal(room.updateConfig({ halfPieceFactor: factor }), false);
+        assert.equal(GameConfig.deserialize({ "half-piece-factor": factor }).halfPieceFactor, 2);
+    }
+    assert.equal(room.updateConfig({ initialBoard: "half-piece", halfPieceFactor: 3 }), true);
+    const restored = Game.deserialize(room.game.serialize());
+    assert.equal(restored.config.initialBoard, "half-piece");
+    assert.equal(restored.config.halfPieceFactor, 3);
+});
+
+test("Half Piece switches sharing to Everyone on enable and Independent on disable", () => {
+    const room = new Room("half-piece-sharing");
+    room.updateConfig({ initialBoard: "960+half-piece", pocketShare: "none" });
+    assert.equal(room.game.config.pocketShare, "shared");
+
+    room.updateConfig({ initialBoard: "960+half-piece", pocketShare: "color", halfPieceFactor: 3 });
+    assert.equal(room.game.config.pocketShare, "color");
+
+    room.updateConfig({ initialBoard: "960", pocketShare: "color" });
+    assert.equal(room.game.config.pocketShare, "none");
+    assert.equal(room.game.config.halfPieceFactor, 3);
+});
+
+test("independent Half Piece pockets can drop a whole piece and preserve the remainder", () => {
+    let game = threeBoards("half-piece");
+    game.config.halfPieceFactor = 3;
+    const color = Color.WHITE;
+    const type = PieceType.KNIGHT;
+    const place = drop(color, type, 4, 4);
+    const capture = { ...move(4, 0, 4, 3), captureRecipient: 2 };
+    const initialPosition = game.matches[2].chess.getRepetitionPosition();
+
+    for (let count = 1; count <= 4; count++) {
+        const source = game.matches[1].chess;
+        source.turn = Color.WHITE;
+        source.board[4][0] = { type: PieceType.ROOK, color: Color.WHITE };
+        source.board[4][3] = { type, color: Color.BLACK };
+        play(game, capture, 1);
+        game = Game.deserialize(JSON.parse(JSON.stringify(game.serialize())));
+
+        const recipient = game.matches[2].chess;
+        assert.equal(recipient.getPocket(color).get(type) ?? 0, Math.floor(count / 3));
+        assert.equal(recipient.getPocketParts(color).get(type) ?? 0, count % 3);
+        assert.equal(recipient.isLegal(place, false, game.getMoveRules()), count >= 3);
+        assert.notEqual(recipient.getRepetitionPosition(), initialPosition);
+        assert.equal(game.matches[0].chess.getPocketParts(Color.BLACK).has(type), false);
+    }
+
+    const recipient = game.matches[2].chess;
+    assert.equal(recipient.clone().getPocketParts(color).get(type), 1);
+    play(game, place, 2);
+    assert.equal(recipient.getPocket(color).has(type), false);
+    assert.equal(recipient.getPocketParts(color).get(type), 1);
+});
+
+test("Half Piece uses the existing team pool for both capture fractions and drops", () => {
+    const game = threeBoards("half-piece");
+    game.config.pocketShare = "color";
+    const type = PieceType.KNIGHT;
+    for (let count = 1; count <= 3; count++) {
+        const source = game.matches[1].chess;
+        source.turn = Color.WHITE;
+        source.board[4][0] = { type: PieceType.ROOK, color: Color.WHITE };
+        source.board[4][3] = { type, color: Color.BLACK };
+        play(game, move(4, 0, 4, 3), 1);
+    }
+    play(game, drop(Color.WHITE, type, 4, 4), 2);
+
+    for (const match of game.matches) {
+        for (const color of [Color.WHITE, Color.BLACK]) {
+            assert.equal(match.chess.getPocket(color).has(type), false);
+            assert.equal(match.chess.getPocketParts(color).get(type) ?? 0,
+                match.getTeam(color) === Team.RED ? 1 : 0);
+        }
+    }
+});
+
+test("Koedem kings stay whole when Half Piece is enabled", () => {
+    const game = threeBoards("koedem+half-piece");
+    const source = game.matches[1].chess;
+    source.board[0][7] = undefined;
+    source.board[4][3] = { type: PieceType.KING, color: Color.BLACK };
+    play(game, { ...move(4, 0, 4, 3), captureRecipient: 2 }, 1);
+
+    const recipient = game.matches[2].chess;
+    assert.equal(recipient.getPocket(Color.WHITE).get(PieceType.KING), 1);
+    assert.equal(recipient.getPocketParts(Color.WHITE).has(PieceType.KING), false);
 });

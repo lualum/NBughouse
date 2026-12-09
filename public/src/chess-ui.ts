@@ -1056,13 +1056,8 @@ export function updateUIChess(id: number): void {
     const topColor = flipped ? Color.WHITE : Color.BLACK;
     const bottomColor = flipped ? Color.BLACK : Color.WHITE;
 
-    updatePocket("top-pocket", chess.getPocket(topColor), topColor, id);
-    updatePocket(
-        "bottom-pocket",
-        chess.getPocket(bottomColor),
-        bottomColor,
-        id,
-    );
+    updatePocket("top-pocket", chess, topColor, id);
+    updatePocket("bottom-pocket", chess, bottomColor, id);
 
     updateAnnotations(id);
     scheduleCooldownRefresh(id);
@@ -1076,7 +1071,7 @@ function getPieceAnimationDuration(): number {
 
 function updatePocket(
     id: string,
-    pieces: Map<PieceType, number>,
+    chess: Chess,
     color: Color,
     boardID: number,
 ): void {
@@ -1099,15 +1094,21 @@ function updatePocket(
     const isMyPiece =
         gs.room.status === RoomStatus.PLAYING &&
         gs.room.game.matches[boardID].getPlayer(color)?.id === gs.player.id;
+    const pieces = chess.getPocket(color);
+    const pocketParts = chess.getPocketParts(color);
+    const factor = gs.room.game.config.halfPieceFactor;
 
     for (const pieceType of pieceOrder) {
-        const count = pieces.get(pieceType);
+        const count = pieces.get(pieceType) ?? 0;
+        const parts = pocketParts.get(pieceType) ?? 0;
+        if (!count && !parts) continue;
 
-        if (count && count > 0) {
-            const pieceElement = document.createElement("div");
+        const pieceElement = document.createElement("div");
+        pieceElement.className = "pocket-piece";
+        pieceElement.dataset.id = boardID.toString();
+        pieceElement.classList.toggle("has-remainder", count > 0 && parts > 0);
 
-            pieceElement.className = "pocket-piece";
-            pieceElement.dataset.id = boardID.toString();
+        if (count > 0) {
             const pos: Position = {
                 loc: "pocket",
                 type: pieceType,
@@ -1130,17 +1131,27 @@ function updatePocket(
             }
 
             pieceElement.append(pieceView);
-
-            if (count > 1) {
-                const countBadge = document.createElement("div");
-
-                countBadge.className = "pocket-count";
-                countBadge.textContent = count.toString();
-                pieceElement.append(countBadge);
-            }
-
-            pocket.append(pieceElement);
         }
+
+        if (parts > 0) {
+            const remainder = createPieceElement({ type: pieceType, color });
+            remainder.classList.add("partial-piece");
+            if (count > 0) remainder.classList.add("pocket-piece-remainder");
+            remainder.style.setProperty("--piece-progress", `${parts / factor}turn`);
+            pieceElement.title = `${parts}/${factor} toward the next piece`;
+            remainder.setAttribute("role", "img");
+            remainder.setAttribute("aria-label", pieceElement.title);
+            pieceElement.append(remainder);
+        }
+
+        if (count > 1 || (count === 1 && parts > 0)) {
+            const countBadge = document.createElement("div");
+            countBadge.className = "pocket-count";
+            countBadge.textContent = count.toString();
+            pieceElement.append(countBadge);
+        }
+
+        pocket.append(pieceElement);
     }
 }
 

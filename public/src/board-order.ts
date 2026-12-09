@@ -14,21 +14,23 @@ export function getPlayingBoardOrder(
     matches: readonly BoardSeats[],
     controlledBoardIDs: readonly number[],
     playerID?: string,
+    columnCount = matches.length,
 ): number[] {
     const order = matches.map((_, boardID) => boardID);
     if (controlledBoardIDs.length === 0) return order;
 
-    if (matches.length === 2 && controlledBoardIDs.length === 2) {
-        return matches[0].whitePlayer?.id === playerID ? order : order.reverse();
+    if (matches.length === 2) {
+        const first = controlledBoardIDs.length === 2
+            ? (matches[0].whitePlayer?.id === playerID ? 0 : 1)
+            : controlledBoardIDs[0];
+        return first === 0 ? order : order.reverse();
     }
 
-    const first = controlledBoardIDs[0];
-    const last = controlledBoardIDs[controlledBoardIDs.length - 1];
-    const distanceFromRight = order.length - 1 - last;
-    const reverse = distanceFromRight < first;
-    if (reverse) order.reverse();
-
-    // Wrap the leading boards around to keep the first controlled board on the left.
-    const start = reverse ? distanceFromRight : first;
-    return [...order.slice(start), ...order.slice(0, start)];
+    const lastIndex = order.length - 1;
+    const leftwardShift = controlledBoardIDs.reduce((sum, boardID) => {
+        const column = boardID % columnCount;
+        const reversedColumn = (lastIndex - boardID) % columnCount;
+        return sum + column - reversedColumn;
+    }, 0);
+    return leftwardShift > 0 ? order.reverse() : order;
 }

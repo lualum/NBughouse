@@ -318,15 +318,47 @@
 						<input type="checkbox" id="setting-time-shared" />
 						<span>Shared team clocks</span>
 					</label>
-					<button id="room-variants-btn" class="room-variants-btn" type="button" aria-expanded="false"
-						aria-label="Variants" title="Variants">
-						<span>Show variants</span>
-					</button>
 					<button id="more-room-settings-btn" class="room-settings-more-btn" type="button"
 						aria-expanded="false">
 						More settings
 					</button>
 					<div id="more-room-settings" class="hidden">
+							<hr class="settings-divider" />
+							<div id="room-variant-buttons" class="room-variant-buttons" role="group" aria-label="Variants">
+							<button class="room-variant-button" type="button" data-initial-board="960" aria-pressed="false"
+								aria-label="Chess960" title="Chess960">
+								<img src="%BASE_URL%assets/img/die-six.svg" alt="" aria-hidden="true" />
+								<span aria-hidden="true">Chess960</span>
+							</button>
+							<button class="room-variant-button" type="button" data-initial-board="koedem" aria-pressed="false"
+								aria-label="Koedem" title="Koedem">
+								<img src="%BASE_URL%assets/img/chess-king.svg" alt="" aria-hidden="true" />
+								<span aria-hidden="true">Koedem</span>
+							</button>
+							<button class="room-variant-button" type="button" data-initial-board="taijitu" aria-pressed="false"
+								aria-label="Kung Fu" title="Kung Fu">
+								<img src="%BASE_URL%assets/img/taijitu.svg" alt="" aria-hidden="true" />
+								<span aria-hidden="true">Kung Fu</span>
+							</button>
+							<button class="room-variant-button" type="button" data-initial-board="accolade" aria-pressed="false"
+								aria-label="Accolade" title="Combine a knight with a bishop, rook, or queen">
+								<span class="variant-piece-icon piece knight white" aria-hidden="true">
+									<span class="accolade-badge bishop white"></span>
+								</span>
+								<span aria-hidden="true">Accolade</span>
+							</button>
+							<button class="room-variant-button" type="button" data-initial-board="duck" aria-pressed="false"
+								aria-label="Duck" title="Move a piece, then place the blocking duck. Capture the king to win.">
+								<img src="%BASE_URL%assets/img/duck.svg" alt="" aria-hidden="true" />
+								<span aria-hidden="true">Duck</span>
+							</button>
+							<button class="room-variant-button" type="button" data-initial-board="half-piece" aria-pressed="false"
+								aria-label="Half Piece" title="Each capture earns a fraction of a piece in the receiving pocket.">
+								<img src="%BASE_URL%assets/img/half-piece.svg" alt="" aria-hidden="true" />
+								<span aria-hidden="true">Half Piece</span>
+							</button>
+						</div>
+							<hr class="settings-divider" />
 						<label class="settings-field">
 							<span>Bonus</span>
 							<input type="number" id="setting-time-bonus" min="0" max="3600" step="1" />
@@ -345,6 +377,11 @@
 						<label class="settings-field hidden">
 							<span>Pocket cooldown</span>
 							<input type="number" id="setting-pocket-cooldown" min="0" max="3600" step="1" />
+						</label>
+						<label class="settings-field hidden">
+							<span>Piece factor</span>
+							<input type="number" id="setting-half-piece-factor" min="1" step="1" value="2"
+								title="Captures of the same piece type needed for one drop" />
 						</label>
 						<label class="settings-field">
 							<span>Start</span>
@@ -390,35 +427,6 @@
 				</div>
 			</div>
 			<div id="chat-section">
-				<div id="room-variant-buttons" class="room-variant-buttons hidden" aria-label="Variants">
-					<button class="room-variant-button" type="button" data-initial-board="960" aria-pressed="false"
-						aria-label="Chess960" title="Chess960">
-						<img src="%BASE_URL%assets/img/die-six.svg" alt="" aria-hidden="true" />
-						<span aria-hidden="true">Chess960</span>
-					</button>
-					<button class="room-variant-button" type="button" data-initial-board="koedem" aria-pressed="false"
-						aria-label="Koedem" title="Koedem">
-						<img src="%BASE_URL%assets/img/chess-king.svg" alt="" aria-hidden="true" />
-						<span aria-hidden="true">Koedem</span>
-					</button>
-					<button class="room-variant-button" type="button" data-initial-board="taijitu" aria-pressed="false"
-						aria-label="Kung Fu" title="Kung Fu">
-						<img src="%BASE_URL%assets/img/taijitu.svg" alt="" aria-hidden="true" />
-						<span aria-hidden="true">Kung Fu</span>
-					</button>
-					<button class="room-variant-button" type="button" data-initial-board="accolade" aria-pressed="false"
-						aria-label="Accolade" title="Combine a knight with a bishop, rook, or queen">
-						<span class="variant-accolade-icon piece knight white" aria-hidden="true">
-							<span class="accolade-badge bishop white"></span>
-						</span>
-						<span aria-hidden="true">Accolade</span>
-					</button>
-					<button class="room-variant-button" type="button" data-initial-board="duck" aria-pressed="false"
-						aria-label="Duck" title="Move a piece, then place the blocking duck. Capture the king to win.">
-						<img src="%BASE_URL%assets/img/duck.svg" alt="" aria-hidden="true" />
-						<span aria-hidden="true">Duck</span>
-					</button>
-				</div>
 				<div id="chat-messages">
 					<div id="chat-message-list"></div>
 					<div id="chat-input-container">

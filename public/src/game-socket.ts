@@ -193,6 +193,7 @@ export function initGameSocket(): void {
         clearLastMoves();
         resetLowTimeWarnings();
         playSound("newChallenge");
+        playSound("genericNotify");
         startGameUI();
         updateUIPlayerList();
         updateUIAllChat();

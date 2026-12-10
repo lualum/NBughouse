@@ -51,6 +51,11 @@ import { gs } from "./session";
 import { playSound } from "./sound-ui";
 import { updateURL } from "./url";
 import { botTimingTracker } from "./bot-timing-state";
+import {
+    getTurnBoardIDs,
+    isBoardFocused,
+    scrollToNextOwnedBoardIfFollowing,
+} from "./board-navigation";
 
 export function initGameSocket(): void {
     gs.game.on("joined-room", (raw: SerializedRoom) => {
@@ -210,7 +215,7 @@ export function initGameSocket(): void {
             const moverColor = currentMatch.chess.getPiece(move.from)?.color;
             const isOwnMove = moverColor !== undefined &&
                 currentMatch.getPlayer(moverColor)?.id === gs.player.id;
-
+            const hadTurnBeforeMove = getTurnBoardIDs().length > 0;
             if (areClientClocksEnabled()) currentMatch.updateTime(newTime);
 
             const queuedMove = currentMatch.queued.moves[0];
@@ -238,7 +243,12 @@ export function initGameSocket(): void {
             updateUITime();
             updateUIAllBoards();
             // A duck move only completes the turn after the duck is placed.
-            updateBoardPin(isOwnMove && !currentMatch.chess.duckPending ? boardID : undefined);
+            const completedTurn = !currentMatch.chess.duckPending;
+            updateBoardPin();
+            const shouldFollowOwnMove = isOwnMove && isBoardFocused(boardID);
+            const shouldFollowNewTurn = !isOwnMove && !hadTurnBeforeMove;
+            if (completedTurn && (shouldFollowOwnMove || shouldFollowNewTurn))
+                requestAnimationFrame(() => scrollToNextOwnedBoardIfFollowing());
         },
     );
 

@@ -2,6 +2,24 @@ import { Color } from "@shared/chess";
 import { RoomStatus } from "@shared/room";
 import { getControlledBoardIDs, getPlayingBoardOrder } from "./board-order";
 import {
+    clearInitialGroupSnapPoint,
+    clearPendingBoardNavigationScroll,
+    focusInitialBoards,
+    getBoardNavigationScale,
+    hasBoardGalleryScroll,
+    initBoardNavigation,
+    isBoardNavigationAvailable,
+    refreshBoardNavigationLayout,
+    resetBoardNavigation,
+    scrollBoards,
+    scrollToNextOwnedBoard,
+    setBoardNavigationLayout,
+    setBoardNavigationPinHidden,
+    setFollowMode,
+    toggleFollowMode,
+    updateBoardNavigationVisibility,
+} from "./board-navigation";
+import {
     clearLatestWinners,
     createMatchElements,
     setVisualFlipped,
@@ -15,45 +33,21 @@ import {
 } from "./sidebar-ui";
 import { gs } from "./session";
 
+export { updateBoardPin } from "./board-navigation";
+
 let gridMode = false;
-let followMode = false;
-let previousTurnBoardIDs: number[] = [];
-let pinClickTimeout: number | undefined;
 let boardLayoutObserver: ResizeObserver | undefined;
 let layoutMatches: HTMLElement[] = [];
 let layoutRoomStatus: RoomStatus | undefined;
-let initialBoardGroup: { firstIndex: number; lastIndex: number; marker: HTMLElement } | undefined;
-let scrollControls: {
-    area: HTMLDivElement;
-    left: HTMLButtonElement;
-    right: HTMLButtonElement;
-    pin: HTMLButtonElement;
-    focusedBoard: HTMLElement;
-    total: HTMLElement;
-};
-let scrollBoardsLayout: {
-    element: HTMLElement;
-    marker: HTMLElement;
-    snapLeft: number;
-    scale: number;
-}[] = [];
-let scrollBoardWidth = 0;
-let scrollBoardGap = 0;
-let scrollBoardMargin = 0;
-let scrollViewportWidth = 0;
-let maxScrollLeft = 0;
-let navigationTolerance = 0;
-let stationaryBoardIndex = 0;
-let pendingScrollBoardIndex: number | undefined;
 const boardLayoutAnimations = new WeakMap<HTMLElement, Animation>();
 const dualBoardSecondaryScale = 0.8;
-const gallerySecondaryScale = 0.8;
 const matchRatio = 8 / 10;
-const scrollTolerance = 1;
-const pinDoubleClickDelay = 300;
 
 export function initGameControls(): void {
-    initScrollControls();
+    initBoardNavigation({
+        isGridMode: () => gridMode,
+        setGridMode: enabled => setGridMode(enabled),
+    });
     initBoardLayoutObserver();
 
     document
@@ -74,11 +68,11 @@ export function initGameControls(): void {
         if (
             (key === "h" || key === "f") &&
             !keyEvent.ctrlKey && !keyEvent.metaKey && !keyEvent.altKey &&
-            !scrollControls.pin.classList.contains("hidden")
+            isBoardNavigationAvailable()
         ) {
             keyEvent.preventDefault();
             if (key === "h") scrollToNextOwnedBoard();
-            else if (!keyEvent.repeat) setFollowMode(!followMode);
+            else if (!keyEvent.repeat) toggleFollowMode();
         }
 
         if (
@@ -115,10 +109,7 @@ export function rebuildRoomBoardElements(): void {
     const boardsArea = document.querySelector("#game-area") as HTMLDivElement;
     layoutMatches = [];
     layoutRoomStatus = undefined;
-    previousTurnBoardIDs = [];
-    pendingScrollBoardIndex = undefined;
-    stationaryBoardIndex = 0;
-    clearInitialGroupSnapPoint();
+    resetBoardNavigation();
     for (const container of boardsArea.querySelectorAll(".game-container"))
         container.remove();
     const matches = Array.from(boardsArea.querySelectorAll(".match-container"));
@@ -127,328 +118,16 @@ export function rebuildRoomBoardElements(): void {
     for (let index = matches.length; index < gs.room.game.matches.length; index++)
         createMatchElements(index);
 
-    updateBoardNavigationVisibility();
+    updateBoardNavigationVisibility(getTotalBoards());
     setGridMode(shouldForceGridMode(), true);
 }
 
-// MARK: Scrolling UI
+// MARK: Grid Mode UI
 
 function getTotalBoards(): number {
     return gs.room?.game.matches.length ||
         document.querySelectorAll("#game-area .match-container").length || 1;
 }
-
-function updateBoardNavigationVisibility(): void {
-    const controls = document.querySelector(".scroll-controls") as HTMLElement;
-    controls?.classList.toggle("hidden", getTotalBoards() < 3);
-}
-
-function clampScrollLeft(left: number): number {
-    return Math.max(0, Math.min(left, maxScrollLeft));
-}
-
-function getNavigationPosition(): number {
-    if (!maxScrollLeft) return stationaryBoardIndex;
-    // Count each input from the requested board while the viewport catches up.
-    return scrollBoardsLayout[pendingScrollBoardIndex ?? -1]?.snapLeft ??
-        clampScrollLeft(scrollControls.area.scrollLeft);
-}
-
-function getBoardPosition(index: number): number {
-    return maxScrollLeft ? scrollBoardsLayout[index].snapLeft : index;
-}
-
-function scrollBoards(direction: number): void {
-    if (gridMode) return;
-
-    const position = getNavigationPosition();
-    const start = direction < 0 ? scrollBoardsLayout.length - 1 : 0;
-    for (let index = start; index >= 0 && index < scrollBoardsLayout.length; index += direction) {
-        if ((getBoardPosition(index) - position) * direction <= navigationTolerance) continue;
-        scrollToBoard(index);
-        break;
-    }
-}
-
-function scrollToBoard(index: number): void {
-    const { area } = scrollControls;
-    stationaryBoardIndex = index;
-    const left = scrollBoardsLayout[index].snapLeft;
-    // Returning to the current position can cancel a scroll without firing scrollend.
-    pendingScrollBoardIndex = Math.abs(left - area.scrollLeft) > navigationTolerance ? index : undefined;
-    area.scrollTo({
-        left,
-        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
-    });
-    updateScrollButtons();
-}
-
-function scrollToNextOwnedBoard(): void {
-    if (scrollControls.pin.classList.contains("hidden")) return;
-    const turnBoardIDs = getTurnBoardIDs();
-    const boardIDs = turnBoardIDs.length ? turnBoardIDs :
-        getControlledBoardIDs(gs.room?.game.matches ?? [], gs.player?.id);
-    scrollToNextBoard(boardIDs);
-}
-
-function scrollToNextBoard(boardIDs: number[], afterIndex?: number): void {
-    const indices = getBoardIndices(layoutMatches, boardIDs);
-    if (indices.length === 0) return;
-
-    const wasGridMode = gridMode;
-    if (wasGridMode) setGridMode(false);
-
-    const position = getNavigationPosition();
-    const nextIndex = indices.find((index) => afterIndex !== undefined
-        ? index > afterIndex
-        : !wasGridMode && getBoardPosition(index) > position + navigationTolerance,
-    ) ?? indices[0];
-
-    clearInitialGroupSnapPoint();
-    scrollToBoard(nextIndex);
-}
-
-function getTurnBoardIDs(): number[] {
-    if (gs.room?.status !== RoomStatus.PLAYING || !gs.player) return [];
-
-    const { game } = gs.room;
-    const playerID = gs.player.id;
-    if (game.getMoveRules().turnless) return getControlledBoardIDs(game.matches, playerID);
-    return game.matches.flatMap((match, boardID) =>
-        match.getPlayer(match.chess.turn)?.id === playerID ? [boardID] : [],
-    );
-}
-
-function setFollowMode(enabled: boolean): void {
-    window.clearTimeout(pinClickTimeout);
-    if (enabled && gs.room?.game.getMoveRules().turnless) return;
-    followMode = enabled;
-    scrollControls.pin.setAttribute("aria-pressed", String(enabled));
-    updateBoardPin();
-}
-
-export function updateBoardPin(completedMoveBoardID?: number): void {
-    const turnBoardIDs = getTurnBoardIDs();
-    const hadTurnBefore = previousTurnBoardIDs.length > 0;
-    const newlyAvailableBoardIDs = turnBoardIDs.filter((boardID) => !previousTurnBoardIDs.includes(boardID));
-    previousTurnBoardIDs = turnBoardIDs;
-    const { pin } = scrollControls;
-    const canFollowTurns = gs.room?.status === RoomStatus.PLAYING && !gs.room.game.getMoveRules().turnless;
-    if (!canFollowTurns && followMode) {
-        followMode = false;
-        pin.setAttribute("aria-pressed", "false");
-    }
-    const hasTurn = turnBoardIDs.length > 0;
-    pin.classList.toggle("has-turn", hasTurn);
-    const jump = hasTurn ? "Jump to a board where it’s your turn [H]" : "Jump to your board [H]";
-    pin.title = followMode ? `Follow mode on. Click or press F to turn off. ${jump}`
-        : canFollowTurns ? `${jump}. Double-click or press F to follow your turns.` : jump;
-
-    if (!followMode || !canFollowTurns || pin.classList.contains("hidden")) return;
-    if (completedMoveBoardID !== undefined) {
-        const movedIndex = layoutMatches.findIndex((match) => Number(match.dataset.boardID) === completedMoveBoardID);
-        scrollToNextBoard(turnBoardIDs.filter((boardID) => boardID !== completedMoveBoardID), movedIndex);
-    } else if (!hadTurnBefore && newlyAvailableBoardIDs.length > 0) {
-        scrollToNextBoard(newlyAvailableBoardIDs);
-    }
-}
-
-function clearInitialGroupSnapPoint(): void {
-    initialBoardGroup?.marker.remove();
-    initialBoardGroup = undefined;
-}
-
-function getFocusedBoardCenter(index: number): number {
-    const pitch = scrollBoardWidth * gallerySecondaryScale + scrollBoardGap;
-    return scrollBoardMargin + pitch * index + scrollBoardWidth / 2;
-}
-
-function positionInitialGroupSnapPoint(): number {
-    if (!initialBoardGroup) return 0;
-
-    const { firstIndex, lastIndex, marker } = initialBoardGroup;
-    const center = (getFocusedBoardCenter(firstIndex) + getFocusedBoardCenter(lastIndex)) / 2;
-    marker.style.left = `${center}px`;
-    return clampScrollLeft(center - scrollViewportWidth / 2);
-}
-
-function getBoardIndices(matches: HTMLElement[], boardIDs: number[]): number[] {
-    return matches.flatMap((match, index) =>
-        boardIDs.includes(Number(match.dataset.boardID)) ? [index] : [],
-    );
-}
-
-function focusInitialBoards(controlledBoardIDs: number[], slide: boolean): void {
-    if (gridMode) return;
-
-    const { area } = scrollControls;
-    if (scrollBoardsLayout.length === 0) return;
-
-    pendingScrollBoardIndex = undefined;
-    const controlledIndices = getBoardIndices(layoutMatches, controlledBoardIDs);
-    const firstIndex = controlledIndices[0] ?? 0;
-    let lastIndex = firstIndex;
-    if (layoutRoomStatus !== RoomStatus.PLAYING) {
-        while (controlledIndices.includes(lastIndex + 1)) lastIndex++;
-    }
-
-    if (slide && maxScrollLeft) {
-        const target = scrollBoardsLayout[firstIndex].snapLeft;
-        // Keep the current snap point available while the gallery leaves it.
-        if (Math.abs(target - area.scrollLeft) <= navigationTolerance) clearInitialGroupSnapPoint();
-        scrollToBoard(firstIndex);
-        return;
-    }
-
-    clearInitialGroupSnapPoint();
-    stationaryBoardIndex = firstIndex;
-    if (firstIndex === lastIndex || !maxScrollLeft) {
-        area.scrollLeft = scrollBoardsLayout[firstIndex].snapLeft;
-    } else {
-        // Include the starting group's midpoint in the native snap positions.
-        const marker = document.createElement("span");
-        marker.className = "initial-board-group-snap-point";
-        marker.setAttribute("aria-hidden", "true");
-        area.append(marker);
-        initialBoardGroup = { firstIndex, lastIndex, marker };
-        area.scrollLeft = positionInitialGroupSnapPoint();
-    }
-
-    updateScrollButtons();
-}
-
-function refreshScrollLayout(
-    matches: HTMLElement[],
-    width = 0,
-    gap = 0,
-    paddingLeft = 0,
-    paddingRight = 0,
-): void {
-    const { area, total } = scrollControls;
-    if (gridMode || matches.length === 0) {
-        for (const { element, marker } of scrollBoardsLayout) {
-            element.style.removeProperty("--gallery-scale");
-            marker.remove();
-        }
-        scrollBoardsLayout = [];
-        scrollViewportWidth = 0;
-        maxScrollLeft = 0;
-        navigationTolerance = 0;
-    } else {
-        scrollBoardWidth = width;
-        scrollBoardGap = gap;
-        scrollBoardMargin = paddingLeft;
-        scrollViewportWidth = area.clientWidth;
-        const lastIndex = matches.length - 1;
-        // The two boards sharing focus always use one full board's worth of growth.
-        const contentWidth = getFocusedBoardCenter(lastIndex) + width / 2 + paddingRight;
-        maxScrollLeft = Math.max(0, Math.round(contentWidth) - scrollViewportWidth);
-        navigationTolerance = Math.min(scrollTolerance, maxScrollLeft / matches.length / 2);
-        const centeredLeft = (index: number) =>
-            getFocusedBoardCenter(index) - scrollViewportWidth / 2;
-        // On wide viewports, centered stops can overlap the edge stops.
-        const spreadStops = maxScrollLeft > 0 && lastIndex > 1 &&
-            (centeredLeft(1) <= scrollTolerance ||
-                centeredLeft(lastIndex - 1) >= maxScrollLeft - scrollTolerance);
-        for (const { marker } of scrollBoardsLayout.slice(matches.length)) marker.remove();
-        // Snap to fixed positions even while resizing the boards changes their edges.
-        scrollBoardsLayout = matches.map((element, index) => {
-            let marker = scrollBoardsLayout[index]?.marker;
-            if (!marker) {
-                marker = document.createElement("span");
-                marker.className = "gallery-board-snap-point";
-                marker.setAttribute("aria-hidden", "true");
-                area.append(marker);
-            }
-            const snapLeft = spreadStops ? maxScrollLeft * index / lastIndex
-                : clampScrollLeft(centeredLeft(index));
-            marker.style.left = `${snapLeft}px`;
-            return { element, marker, snapLeft, scale: 0 };
-        });
-        positionInitialGroupSnapPoint();
-    }
-    const count = getTotalBoards().toString();
-    if (total.textContent !== count) total.textContent = count;
-    updateScrollButtons();
-}
-
-function updateScrollButtons(): void {
-    const { area, left, right, focusedBoard } = scrollControls;
-    const viewportLeft = clampScrollLeft(area.scrollLeft);
-    const scalePosition = scrollBoardsLayout.find(
-        ({ snapLeft }) => Math.abs(viewportLeft - snapLeft) <= navigationTolerance,
-    )?.snapLeft ?? viewportLeft;
-    const position = getNavigationPosition();
-    const lastIndex = scrollBoardsLayout.length - 1;
-    const atStart = lastIndex < 0 || position <= navigationTolerance;
-    const atEnd = position >= (maxScrollLeft || lastIndex) - navigationTolerance;
-    if (left.disabled !== atStart) left.disabled = atStart;
-    if (right.disabled !== atEnd) right.disabled = atEnd;
-
-    let focusedIndex = 0;
-    let highestFocus = 0;
-    for (let index = 0; index < scrollBoardsLayout.length; index++) {
-        const board = scrollBoardsLayout[index];
-        const neighbor = scrollBoardsLayout[index + (scalePosition < board.snapLeft ? -1 : 1)];
-        const distance = Math.abs(scalePosition - board.snapLeft);
-        const interval = neighbor ? Math.abs(neighbor.snapLeft - board.snapLeft) : 0;
-        const isFocused = maxScrollLeft ? distance === 0 : index === stationaryBoardIndex;
-        const focus = isFocused ? 1 : maxScrollLeft && interval ? Math.max(0, 1 - distance / interval) : 0;
-        if (focus > highestFocus) {
-            focusedIndex = index;
-            highestFocus = focus;
-        }
-        const scale = gallerySecondaryScale + (1 - gallerySecondaryScale) * focus;
-        if (board.scale !== scale) {
-            board.scale = scale;
-            board.element.style.setProperty("--gallery-scale", String(scale));
-        }
-    }
-    let label = gridMode ? "[All]" : "_";
-    if (lastIndex >= 0) label = String(focusedIndex + 1);
-    if (focusedBoard.textContent !== label) focusedBoard.textContent = label;
-}
-
-function initScrollControls(): void {
-    const gameArea = document.querySelector("#game-area") as HTMLDivElement;
-    scrollControls = {
-        area: gameArea,
-        left: document.querySelector("#scrollLeft") as HTMLButtonElement,
-        right: document.querySelector("#scrollRight") as HTMLButtonElement,
-        pin: document.querySelector("#next-owned-board-btn") as HTMLButtonElement,
-        focusedBoard: document.querySelector("#focusedBoard") as HTMLElement,
-        total: document.querySelector("#totalBoards") as HTMLElement,
-    };
-    scrollControls.left.onclick = () => scrollBoards(-1);
-    scrollControls.right.onclick = () => scrollBoards(1);
-    const activatePin = () => {
-        if (followMode) setFollowMode(false);
-        else scrollToNextOwnedBoard();
-    };
-    scrollControls.pin.onclick = (event) => {
-        if (event.detail === 0) activatePin();
-        else if (event.detail === 1) {
-            // Give a double-click time to enable follow mode without jumping first.
-            window.clearTimeout(pinClickTimeout);
-            pinClickTimeout = window.setTimeout(activatePin, pinDoubleClickDelay);
-        }
-    };
-    scrollControls.pin.ondblclick = () => setFollowMode(true);
-
-    gameArea.onscroll = updateScrollButtons;
-    gameArea.onscrollend = () => {
-        pendingScrollBoardIndex = undefined;
-        updateScrollButtons();
-        if (gridMode || !initialBoardGroup) return;
-
-        const markerLeft = positionInitialGroupSnapPoint();
-        if (Math.abs(markerLeft - gameArea.scrollLeft) > scrollTolerance) clearInitialGroupSnapPoint();
-    };
-
-    refreshScrollLayout([]);
-}
-
-// MARK: Grid Mode UI
 
 export function toggleGridMode(): void {
     if (shouldForceGridMode()) {
@@ -467,7 +146,7 @@ function setGridMode(enabled: boolean, forceLayout = false): void {
     if (gridMode === enabled && !forceLayout) return;
 
     gridMode = enabled;
-    pendingScrollBoardIndex = undefined;
+    clearPendingBoardNavigationScroll();
     const gameArea = document.querySelector("#game-area") as HTMLDivElement;
     const gridToggleButton = document.querySelector(
         "#grid-toggle-btn",
@@ -510,11 +189,10 @@ export function updateBoardLayout(): void {
     const playerID = gs.player?.id;
     const controlledBoardIDs = getControlledBoardIDs(roomMatches, playerID);
     const hidePin = boardCount < 3 || controlledBoardIDs.length === 0;
-    scrollControls.pin.classList.toggle("hidden", hidePin);
-    if (hidePin && followMode) setFollowMode(false);
-    else updateBoardPin();
+    setBoardNavigationPinHidden(hidePin);
     if (boardCount === 0) {
-        refreshScrollLayout([]);
+        setBoardNavigationLayout([], gs.room?.status);
+        refreshBoardNavigationLayout([], 0, 0, 0, 0, gridMode, getTotalBoards());
         return;
     }
 
@@ -573,7 +251,7 @@ export function updateBoardLayout(): void {
     const layoutChanged = statusChanged || orderChanged ||
         gameArea.classList.contains("dual-board-ui") !== useDualBoardUI;
     const previousBounds = layoutChanged && layoutMatches.length === boardCount &&
-        (gridMode || !maxScrollLeft) &&
+        (gridMode || !hasBoardGalleryScroll()) &&
         !window.matchMedia("(prefers-reduced-motion: reduce)").matches
         ? layoutMatches.map((match) => match.getBoundingClientRect())
         : [];
@@ -582,15 +260,17 @@ export function updateBoardLayout(): void {
 
     layoutMatches = matches;
     layoutRoomStatus = status;
+    setBoardNavigationLayout(layoutMatches, layoutRoomStatus);
     gameArea.classList.toggle("dual-board-ui", useDualBoardUI);
     for (const [index, match] of matches.entries()) match.style.order = String(index);
 
     if (!gridMode) {
         const width = Math.max(0, Math.min(availableWidth, availableHeight * visualRatio));
         for (const match of matches) setBoardSize(match, width);
-        refreshScrollLayout(matches, width, columnGap, paddingLeft, paddingRight);
-        if (shouldFocus) focusInitialBoards(controlledBoardIDs, startingPlay);
-        if (!maxScrollLeft) animateBoardLayout(matches, previousBounds);
+        refreshBoardNavigationLayout(matches, width, columnGap, paddingLeft, paddingRight,
+            gridMode, getTotalBoards());
+        if (shouldFocus) focusInitialBoards(controlledBoardIDs, startingPlay, gridMode);
+        if (!hasBoardGalleryScroll()) animateBoardLayout(matches, previousBounds);
         return;
     }
 
@@ -617,7 +297,7 @@ export function updateBoardLayout(): void {
 
     if (startingPlay) clearInitialGroupSnapPoint();
     animateBoardLayout(matches, previousBounds);
-    refreshScrollLayout(matches);
+    refreshBoardNavigationLayout(matches, 0, 0, 0, 0, gridMode, getTotalBoards());
 }
 
 function animateBoardLayout(matches: HTMLElement[], previousBounds: DOMRect[]): void {
@@ -629,7 +309,7 @@ function animateBoardLayout(matches: HTMLElement[], previousBounds: DOMRect[]): 
             continue;
 
         const scale = before.width / after.width;
-        const zoom = gridMode ? 1 : scrollBoardsLayout[index].scale;
+        const zoom = gridMode ? 1 : getBoardNavigationScale(index);
         const left = (before.left - after.left) / zoom;
         const top = (before.top - after.top) / zoom;
         if (Math.abs(before.width - after.width) < 0.5 && Math.abs(left) < 0.5 && Math.abs(top) < 0.5)
@@ -654,6 +334,7 @@ function animateBoardLayout(matches: HTMLElement[], previousBounds: DOMRect[]): 
 export function startGameUI(): void {
     clearLatestWinners();
     startSidebarGameUI();
+    setFollowMode(gs.settings.autoFollow);
 
     let topBottomDelta = 0;
     for (const match of gs.room.game.matches) {

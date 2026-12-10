@@ -5,7 +5,7 @@
 	<meta charset="UTF-8" />
 	<meta name="viewport" content="width=device-width, initial-scale=1.0" />
 	<meta http-equiv="Content-Security-Policy"
-		content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.socket.io; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' ws: wss: http: https:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'" />
+		content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' ws: wss: http: https:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'" />
 	<title>Bughouse</title>
 	<style>
 		/* Keep inactive screens hidden before external styles finish loading. */
@@ -230,6 +230,10 @@
 								<label class="settings-toggle">
 									<input type="checkbox" id="menu-setting-premoves" />
 									<span>Premoves</span>
+								</label>
+								<label class="settings-toggle">
+									<input type="checkbox" id="menu-setting-auto-follow" />
+									<span>Auto Follow</span>
 								</label>
 								<label class="settings-toggle">
 									<input type="checkbox" id="menu-setting-board-coords" />
@@ -464,7 +468,6 @@
 			<button id="leave-game-btn" type="button">Leave room</button>
 		</dialog>
 	</div>
-	<script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
 	<script type="module" src="/src/client.ts"></script>
 </body>
 

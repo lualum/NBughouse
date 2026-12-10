@@ -399,6 +399,7 @@ function setupSettingsView(): void {
 
     bindMenuSettingCheckbox("#menu-setting-auto-queen", "autoQueen");
     bindMenuSettingCheckbox("#menu-setting-premoves", "premoves", false);
+    bindMenuSettingCheckbox("#menu-setting-auto-follow", "autoFollow", false);
     bindMenuSettingCheckbox("#menu-setting-board-coords", "showBoardCoords");
     bindMenuSettingCheckbox(
         "#menu-setting-highlight-last-move",
@@ -463,6 +464,7 @@ function bindMenuSettingCheckbox(
     key:
         | "autoQueen"
         | "premoves"
+        | "autoFollow"
         | "showBoardCoords"
         | "highlightLastMove"
         | "sounds"
@@ -505,6 +507,7 @@ function updateMenuSettingsUI(): void {
     );
     setCheckbox("#menu-setting-auto-queen", settings.autoQueen);
     setCheckbox("#menu-setting-premoves", settings.premoves);
+    setCheckbox("#menu-setting-auto-follow", settings.autoFollow);
     setCheckbox("#menu-setting-board-coords", settings.showBoardCoords);
     setCheckbox(
         "#menu-setting-highlight-last-move",

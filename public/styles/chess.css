@@ -68,6 +68,14 @@
    scroll-snap-stop: always;
 }
 
+#game-area.programmatic-scroll > .gallery-board-snap-point {
+   scroll-snap-stop: normal;
+}
+
+#game-area.programmatic-scroll {
+   scroll-snap-type: none;
+}
+
 #game-area:not(.grid-mode) > .match-container {
    zoom: var(--gallery-scale, 1);
 }

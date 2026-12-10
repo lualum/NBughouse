@@ -65,6 +65,12 @@ const boardPieceRenderers = new Map<number, {
 const visualMoves = new Map<number, { move: Move; suppressTravel: boolean }>();
 const cooldownRefreshTimers: Map<number, number> = new Map();
 const sentQueuedMoves = new WeakSet<Move>();
+const premovedMoves = new WeakSet<Move>();
+
+export function hasQueuedPremove(id: number): boolean {
+    const queuedMove = gs.room?.game.matches[id]?.queued.moves[0];
+    return !!queuedMove && premovedMoves.has(queuedMove);
+}
 
 interface BoardArrow {
     from: BoardPosition;
@@ -868,6 +874,7 @@ function executeMove(
 
     match.queued.color = piece.color;
     match.queued.moves.push(move);
+    if (premove) premovedMoves.add(move);
     visualMoves.set(id, { move, suppressTravel });
 
     playMoveSound(board.getLegalMoveType(move, premove, rules));

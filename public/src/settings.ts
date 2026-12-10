@@ -190,11 +190,12 @@ export const soundThemes: readonly SoundThemeOption[] = [
 ];
 
 export class Settings {
-    logSocket = true;
+    logSocket = false;
     pieceTheme = "staunty";
     boardTheme = "classic";
     autoQueen = false;
     premoves = true;
+    autoFollow = false;
     showBoardCoords = true;
     highlightLastMove = true;
     movementMode: MovementMode = "both";
@@ -234,6 +235,7 @@ export class Settings {
             boardTheme: this.boardTheme,
             autoQueen: this.autoQueen,
             premoves: this.premoves,
+            autoFollow: this.autoFollow,
             showBoardCoords: this.showBoardCoords,
             highlightLastMove: this.highlightLastMove,
             movementMode: this.movementMode,
@@ -260,6 +262,7 @@ export class Settings {
             this.soundTheme = "standard";
 
         if (typeof this.dualBoardUI !== "boolean") this.dualBoardUI = true;
+        if (typeof this.autoFollow !== "boolean") this.autoFollow = false;
 
         if (
             typeof this.pieceAnimationSpeed !== "number" ||
@@ -279,6 +282,7 @@ interface SettingsData {
     boardTheme: string;
     autoQueen: boolean;
     premoves: boolean;
+    autoFollow: boolean;
     showBoardCoords: boolean;
     highlightLastMove: boolean;
     movementMode: MovementMode;

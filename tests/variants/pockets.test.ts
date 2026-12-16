@@ -28,6 +28,18 @@ test("Independent recipients are adjacent boards without wraparound", () => {
     assert.deepEqual(game.getCaptureRecipientBoards(2), [1]);
 });
 
+test("None disables pockets and captures never transfer pieces", () => {
+    const game = threeBoards();
+    game.config.pocketShare = "disabled";
+    assert.equal(game.canMove(1, move(4, 0, 4, 3)), true);
+    play(game, move(4, 0, 4, 3), 1);
+    for (const match of game.matches) {
+        assert.equal(match.chess.whitePocket.size, 0);
+        assert.equal(match.chess.blackPocket.size, 0);
+    }
+    assert.equal(GameConfig.deserialize({ "pocket-share": "disabled" }).pocketShare, "disabled");
+});
+
 for (const recipient of [0, 2]) {
     test(`Independent capture sends only to selected board ${recipient}, using its teammate's piece color`, () => {
         const game = threeBoards();

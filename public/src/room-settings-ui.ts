@@ -166,6 +166,7 @@ export function initRoomSettingsUI(): void {
     createSettingsSelect(
         document.querySelector("#setting-pocket-share") as HTMLSelectElement,
         [
+            { value: "disabled", label: "None" },
             { value: "none", label: "Independent" },
             { value: "color", label: "Team colors" },
             { value: "shared", label: "Everyone" },

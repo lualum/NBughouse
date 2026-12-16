@@ -379,7 +379,7 @@ export class Room {
         const hasHalfPiece = hasInitialBoardVariant(this.game.config.initialBoard, "half-piece");
         let pocketShare = config.pocketShare;
         if (hasHalfPiece !== hadHalfPiece) pocketShare = hasHalfPiece ? "shared" : "none";
-        if ((pocketShare === "color" || pocketShare === "shared" || pocketShare === "none") &&
+        if ((pocketShare === "color" || pocketShare === "shared" || pocketShare === "none" || pocketShare === "disabled") &&
             this.game.config.pocketShare !== pocketShare) {
             this.game.config.pocketShare = pocketShare;
             changed = true;
@@ -572,6 +572,7 @@ export class Game {
         move: Move,
         currentTime: number = Date.now(),
     ): boolean {
+        if (this.config.pocketShare === "disabled") return true;
         if (this.config.pocketShare === "none") {
             const targets = this.getCaptureRecipientBoards(matchIndex);
             if (move.captureRecipient !== undefined &&
@@ -649,22 +650,24 @@ export class Game {
         if (move.from.loc === "pocket" && move.from.type === PieceType.DUCK) return;
         if (result.captured) {
             if (this.getMoveRules().duck && result.captured.type === PieceType.KING) return;
-            const team = this.matches[matchID].getTeam(invertColor(result.captured.color));
-            const recipients = this.config.pocketShare === "none"
-                ? [move.captureRecipient ?? this.getCaptureRecipientBoards(matchID)[0]]
-                : this.matches.map((_, index) => index);
-            // Koedem needs all the original kings to remain in play for its win condition.
-            const koedemKing = result.captured.type === PieceType.KING &&
-                hasInitialBoardVariant(this.config.initialBoard, "koedem");
-            const factor = !koedemKing && hasInitialBoardVariant(this.config.initialBoard, "half-piece")
-                ? this.config.halfPieceFactor : 1;
-            for (const index of recipients) {
-                if (index === undefined) continue;
-                const colors = this.config.pocketShare === "shared"
-                    ? [Color.WHITE, Color.BLACK]
-                    : [this.getTeamPocketColor(index, team)];
-                for (const color of colors)
-                    this.matches[index].chess.addToPocket({ ...result.captured, color }, factor);
+            if (this.config.pocketShare !== "disabled") {
+                const team = this.matches[matchID].getTeam(invertColor(result.captured.color));
+                const recipients = this.config.pocketShare === "none"
+                    ? [move.captureRecipient ?? this.getCaptureRecipientBoards(matchID)[0]]
+                    : this.matches.map((_, index) => index);
+                // Koedem needs all the original kings to remain in play for its win condition.
+                const koedemKing = result.captured.type === PieceType.KING &&
+                    hasInitialBoardVariant(this.config.initialBoard, "koedem");
+                const factor = !koedemKing && hasInitialBoardVariant(this.config.initialBoard, "half-piece")
+                    ? this.config.halfPieceFactor : 1;
+                for (const index of recipients) {
+                    if (index === undefined) continue;
+                    const colors = this.config.pocketShare === "shared"
+                        ? [Color.WHITE, Color.BLACK]
+                        : [this.getTeamPocketColor(index, team)];
+                    for (const color of colors)
+                        this.matches[index].chess.addToPocket({ ...result.captured, color }, factor);
+                }
             }
         }
 

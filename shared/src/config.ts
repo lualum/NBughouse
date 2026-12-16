@@ -6,7 +6,7 @@ export const config = {
 export type TimeType = "increment" | "delay";
 export type InitialBoard = "default" | "random" | string;
 export type PlayerAssignment = "manual" | "random";
-export type PocketShare = "color" | "shared" | "none";
+export type PocketShare = "color" | "shared" | "none" | "disabled";
 export type DropAggression = "no-check" | "no-mate" | "mate";
 export type PromotionType = "upgrade" | "steal";
 
@@ -128,7 +128,8 @@ export class GameConfig {
             data["player-assignment"] === "manual" ? "manual" : "random";
         const timeType = data["time-type"] === "delay" ? "delay" : "increment";
         const pocketShare =
-            data["pocket-share"] === "shared" || data["pocket-share"] === "color"
+            data["pocket-share"] === "shared" || data["pocket-share"] === "color" ||
+            data["pocket-share"] === "disabled"
                 ? data["pocket-share"]
                 : "none";
         const dropAggression =

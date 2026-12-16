@@ -336,6 +336,9 @@ function setupSettingsView(): void {
     const animationSpeedInput = document.querySelector(
         "#menu-setting-piece-animation-speed",
     ) as HTMLInputElement;
+    const navigationSpeedInput = document.querySelector(
+        "#menu-setting-board-navigation-speed",
+    ) as HTMLInputElement;
 
     backButton.addEventListener("click", () => {
         closeSettingsPickers(settingsForm);
@@ -357,6 +360,7 @@ function setupSettingsView(): void {
     setSelectValue("#menu-setting-movement-mode", sn.settings.movementMode);
     setSelectValue("#menu-setting-sound-theme", sn.settings.soundTheme);
     animationSpeedInput.value = sn.settings.pieceAnimationSpeed.toString();
+    navigationSpeedInput.value = sn.settings.boardNavigationSpeed.toString();
 
     createHoverPreviewSelect(pieceSelect, pieceThemeOptions, (value) => {
         sn.settings.pieceTheme = value;
@@ -395,6 +399,11 @@ function setupSettingsView(): void {
         );
         saveMenuSettings(false);
         applyPieceAnimationSpeed();
+    });
+
+    navigationSpeedInput.addEventListener("input", () => {
+        sn.settings.boardNavigationSpeed = Number.parseFloat(navigationSpeedInput.value);
+        saveMenuSettings(false);
     });
 
     bindMenuSettingCheckbox("#menu-setting-auto-queen", "autoQueen");
@@ -522,6 +531,11 @@ function updateMenuSettingsUI(): void {
     ) as HTMLInputElement | null;
     if (animationSpeedInput)
         animationSpeedInput.value = settings.pieceAnimationSpeed.toString();
+    const navigationSpeedInput = document.querySelector(
+        "#menu-setting-board-navigation-speed",
+    ) as HTMLInputElement | null;
+    if (navigationSpeedInput)
+        navigationSpeedInput.value = settings.boardNavigationSpeed.toString();
 }
 
 function setSelectValue(selector: string, value: string): void {

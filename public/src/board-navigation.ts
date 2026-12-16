@@ -1,6 +1,7 @@
 import { RoomStatus } from "@shared/room";
 import { getControlledBoardIDs } from "./board-order";
 import { gs } from "./session";
+import { getBoardNavigationAnimationDuration } from "./chess-ui";
 
 interface NavigationActions {
     isGridMode(): boolean;
@@ -305,10 +306,9 @@ function scrollToBoard(index: number): void {
     }
     pendingScrollBoardIndex = Math.abs(left - area.scrollLeft) > navigationTolerance ? index : undefined;
     area.classList.add("programmatic-scroll");
-    area.scrollTo({
-        left,
-        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
-    });
+    const duration = getBoardNavigationAnimationDuration();
+    if (duration === 0) area.scrollTo({ left, behavior: "instant" });
+    else area.scrollTo({ left, behavior: "smooth" });
     updateScrollButtons();
 }
 

@@ -204,7 +204,8 @@ export class Settings {
     showLegalMoves = true;
     messageGrouping = false;
     dualBoardUI = true;
-    pieceAnimationSpeed = 0;
+    pieceAnimationSpeed = 1;
+    boardNavigationSpeed = 1;
 
     constructor() {
         this.load();
@@ -245,6 +246,7 @@ export class Settings {
             messageGrouping: this.messageGrouping,
             dualBoardUI: this.dualBoardUI,
             pieceAnimationSpeed: this.pieceAnimationSpeed,
+            boardNavigationSpeed: this.boardNavigationSpeed,
         };
     }
 
@@ -268,11 +270,14 @@ export class Settings {
             typeof this.pieceAnimationSpeed !== "number" ||
             !Number.isFinite(this.pieceAnimationSpeed)
         )
-            this.pieceAnimationSpeed = 0;
+            this.pieceAnimationSpeed = 1;
         this.pieceAnimationSpeed = Math.min(
             3,
             Math.max(0, this.pieceAnimationSpeed),
         );
+        if (typeof this.boardNavigationSpeed !== "number" || !Number.isFinite(this.boardNavigationSpeed))
+            this.boardNavigationSpeed = 1;
+        this.boardNavigationSpeed = Math.min(3, Math.max(0, this.boardNavigationSpeed));
     }
 }
 
@@ -292,6 +297,7 @@ interface SettingsData {
     messageGrouping: boolean;
     dualBoardUI: boolean;
     pieceAnimationSpeed: number;
+    boardNavigationSpeed: number;
 }
 
 function getCookie(name: string): string | undefined {

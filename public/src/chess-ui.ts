@@ -414,8 +414,7 @@ export function applyAllChessSettings(): void {
 }
 
 export function applyPieceAnimationSpeed(): void {
-    const speed = gs.settings.pieceAnimationSpeed;
-    const duration = speed > 0 ? Math.round(300 / speed) : 0;
+    const duration = getPieceAnimationDuration();
     document.documentElement.style.setProperty(
         "--piece-animation-duration",
         `${duration}ms`,
@@ -1072,8 +1071,17 @@ export function updateUIChess(id: number): void {
 
 function getPieceAnimationDuration(): number {
     const speed = gs.settings.pieceAnimationSpeed;
-    return speed > 0 && !window.matchMedia("(prefers-reduced-motion: reduce)").matches
-        ? Math.round(300 / speed) : 0;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return 0;
+    if (speed >= 3) return 0;
+    // Values below the hard-coded instant endpoint always retain visible motion.
+    return Math.round(1800 - (speed / 3) * 1650);
+}
+
+export function getBoardNavigationAnimationDuration(): number {
+    const speed = gs.settings.boardNavigationSpeed;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return 0;
+    if (speed >= 3) return 0;
+    return Math.round(1800 - (speed / 3) * 1650);
 }
 
 function updatePocket(

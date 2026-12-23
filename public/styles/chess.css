@@ -43,10 +43,10 @@
 }
 
 #game-area.grid-mode {
-   display: grid;
-   align-content: center;
-   justify-content: center;
-   justify-items: center;
+   display: flex;
+   flex-wrap: wrap;
+   align-items: center;
+   place-content: safe center;
    overflow-x: hidden;
    overflow-y: auto;
 }

@@ -7,6 +7,7 @@ import { initChatControls } from "./chat-ui";
 import { initSidebarControls } from "./sidebar-ui";
 import { checkURLForRoom } from "./url";
 import { initBotHost } from "./bot-host";
+import { initFullscreenControls } from "./fullscreen-ui";
 
 document.addEventListener("DOMContentLoaded", () => {
     (function () {
@@ -19,6 +20,7 @@ document.addEventListener("DOMContentLoaded", () => {
         initBotHost();
         initSidebarControls();
         initChatControls();
+        initFullscreenControls();
 
         const checkRoomURLAfterProfileLoads = () => {
             session.socket.off(

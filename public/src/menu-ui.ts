@@ -423,6 +423,11 @@ function setupSettingsView(): void {
         false,
         updateBoardLayout,
     );
+    bindMenuSettingCheckbox(
+        "#menu-setting-disable-animations-low-time",
+        "disableAnimationsOnLowTime",
+        false,
+    );
 
     setupGameSettingsDialog(settingsForm);
 }
@@ -479,7 +484,8 @@ function bindMenuSettingCheckbox(
         | "sounds"
         | "showLegalMoves"
         | "messageGrouping"
-        | "dualBoardUI",
+        | "dualBoardUI"
+        | "disableAnimationsOnLowTime",
     redraw = true,
     afterChange?: () => void,
 ): void {
@@ -526,6 +532,10 @@ function updateMenuSettingsUI(): void {
     setCheckbox("#menu-setting-legal-moves", settings.showLegalMoves);
     setCheckbox("#menu-setting-message-grouping", settings.messageGrouping);
     setCheckbox("#menu-setting-dual-board-ui", settings.dualBoardUI);
+    setCheckbox(
+        "#menu-setting-disable-animations-low-time",
+        settings.disableAnimationsOnLowTime,
+    );
     const animationSpeedInput = document.querySelector(
         "#menu-setting-piece-animation-speed",
     ) as HTMLInputElement | null;

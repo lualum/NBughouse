@@ -92,6 +92,22 @@ export function areClientClocksEnabled(): boolean {
     return !isKungFuInitialBoard(gs.room.game.config.initialBoard);
 }
 
+export function areAnimationsDisabledByLowTime(): boolean {
+    if (
+        !gs.room ||
+        !gs.settings.disableAnimationsOnLowTime ||
+        gs.room.status !== RoomStatus.PLAYING ||
+        !areClientClocksEnabled()
+    )
+        return false;
+
+    return gs.room.game.matches.some((match) =>
+        [Color.WHITE, Color.BLACK].some(
+            (color) => getDisplayedTime(match, color) < 60_000,
+        ),
+    );
+}
+
 function createPocketRowElements(
     boardID: number,
     side: "top" | "bottom",

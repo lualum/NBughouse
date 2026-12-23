@@ -12,7 +12,7 @@ import {
 } from "@shared/chess";
 import { RoomStatus } from "@shared/room";
 import { playSound } from "./sound-ui";
-import { visualFlipped } from "./match-ui";
+import { areAnimationsDisabledByLowTime, visualFlipped } from "./match-ui";
 import { gs } from "./session";
 import { getAssetPath } from "./app-paths";
 import { boardThemes } from "./settings";
@@ -1071,7 +1071,11 @@ export function updateUIChess(id: number): void {
 
 function getPieceAnimationDuration(): number {
     const speed = gs.settings.pieceAnimationSpeed;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return 0;
+    if (
+        areAnimationsDisabledByLowTime() ||
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    )
+        return 0;
     if (speed >= 3) return 0;
     // Values below the hard-coded instant endpoint always retain visible motion.
     return Math.round(1800 - (speed / 3) * 1650);
@@ -1079,7 +1083,11 @@ function getPieceAnimationDuration(): number {
 
 export function getBoardNavigationAnimationDuration(): number {
     const speed = gs.settings.boardNavigationSpeed;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return 0;
+    if (
+        areAnimationsDisabledByLowTime() ||
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    )
+        return 0;
     if (speed >= 3) return 0;
     return Math.round(1800 - (speed / 3) * 1650);
 }

@@ -20,6 +20,7 @@ import {
     updateBoardNavigationVisibility,
 } from "./board-navigation";
 import {
+    areAnimationsDisabledByLowTime,
     clearLatestWinners,
     createMatchElements,
     setVisualFlipped,
@@ -155,7 +156,7 @@ function setGridMode(enabled: boolean, forceLayout = false): void {
     gameArea.classList.toggle("grid-mode", gridMode);
     gridToggleButton.setAttribute("aria-pressed", String(gridMode));
     for (const match of layoutMatches) boardLayoutAnimations.get(match)?.cancel();
-    if (!gridMode) gameArea.style.gridTemplateColumns = "";
+    gameArea.style.gridTemplateColumns = "";
     updateBoardLayout();
 }
 
@@ -252,7 +253,8 @@ export function updateBoardLayout(): void {
         gameArea.classList.contains("dual-board-ui") !== useDualBoardUI;
     const previousBounds = layoutChanged && layoutMatches.length === boardCount &&
         (gridMode || !hasBoardGalleryScroll()) &&
-        !window.matchMedia("(prefers-reduced-motion: reduce)").matches
+        !window.matchMedia("(prefers-reduced-motion: reduce)").matches &&
+        !areAnimationsDisabledByLowTime()
         ? layoutMatches.map((match) => match.getBoundingClientRect())
         : [];
     if (layoutChanged)
@@ -287,11 +289,9 @@ export function updateBoardLayout(): void {
             ),
         );
 
-        gameArea.style.gridTemplateColumns = "auto auto";
         setBoardSize(matches[0], normalWidth);
         setBoardSize(matches[1], normalWidth * secondaryScale);
     } else {
-        gameArea.style.gridTemplateColumns = `repeat(${columnCount}, auto)`;
         for (const match of matches) setBoardSize(match, gridWidth);
     }
 
@@ -301,6 +301,8 @@ export function updateBoardLayout(): void {
 }
 
 function animateBoardLayout(matches: HTMLElement[], previousBounds: DOMRect[]): void {
+    if (areAnimationsDisabledByLowTime()) return;
+
     // Use the old bounds of each display slot so board identities can swap immediately.
     for (const [index, before] of previousBounds.entries()) {
         const element = matches[index];

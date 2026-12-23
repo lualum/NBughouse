@@ -206,6 +206,7 @@ export class Settings {
     dualBoardUI = true;
     pieceAnimationSpeed = 1;
     boardNavigationSpeed = 1;
+    disableAnimationsOnLowTime = false;
 
     constructor() {
         this.load();
@@ -247,6 +248,7 @@ export class Settings {
             dualBoardUI: this.dualBoardUI,
             pieceAnimationSpeed: this.pieceAnimationSpeed,
             boardNavigationSpeed: this.boardNavigationSpeed,
+            disableAnimationsOnLowTime: this.disableAnimationsOnLowTime,
         };
     }
 
@@ -265,6 +267,8 @@ export class Settings {
 
         if (typeof this.dualBoardUI !== "boolean") this.dualBoardUI = true;
         if (typeof this.autoFollow !== "boolean") this.autoFollow = false;
+        if (typeof this.disableAnimationsOnLowTime !== "boolean")
+            this.disableAnimationsOnLowTime = false;
 
         if (
             typeof this.pieceAnimationSpeed !== "number" ||
@@ -298,6 +302,7 @@ interface SettingsData {
     dualBoardUI: boolean;
     pieceAnimationSpeed: number;
     boardNavigationSpeed: number;
+    disableAnimationsOnLowTime: boolean;
 }
 
 function getCookie(name: string): string | undefined {

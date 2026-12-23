@@ -244,7 +244,10 @@ function updateUIPlayerSlot(
     }
 
     const canHostAssign =
-        gs.room.hostID === gs.player.id && inLobby && humanSeat;
+        gs.room.hostID === gs.player.id &&
+        inLobby &&
+        humanSeat &&
+        !gs.room.game.config.simultaneousExhibition;
     if (canHostAssign && dropZone) {
         const canDropPlayer = (playerID: string | undefined): boolean => {
             const candidate = playerID ? gs.room.getPlayer(playerID) : undefined;
@@ -316,7 +319,7 @@ function updatePlayerName(
 
     nameText.textContent = player ? getPlayerDisplayName(player) : "";
     badges.replaceChildren();
-    lock.hidden = !assigned;
+    lock.hidden = !assigned || gs.room.game.config.simultaneousExhibition;
 
     if (player && isLatestWinner(player.id)) {
         const crown = document.createElement("img");
@@ -367,10 +370,18 @@ export function updateUITime(): void {
 }
 
 function getDisplayedTime(match: Match, color: Color): number {
-    if (!gs.room.game.config.timeShared)
+    const team = match.getTeam(color);
+    if (!isSharedClockForTeam(team))
         return color === Color.WHITE ? match.whiteTime : match.blackTime;
+    return gs.room.game.getTeamTime(team);
+}
 
-    return gs.room.game.getTeamTime(match.getTeam(color));
+function isSharedClockForTeam(team: Team): boolean {
+    const config = gs.room.game.config;
+    if (!config.simultaneousExhibition) return config.timeShared;
+    return team === Team.RED
+        ? config.exhibitorTimeShared
+        : config.participantTimeShared;
 }
 
 function updateTimeDisplay(
@@ -437,7 +448,7 @@ function getOtherTeamMinimumTime(
     const match = getMatchInstance(boardID);
     const otherTeam = match.getTeam(color) === Team.RED ? Team.BLUE : Team.RED;
 
-    if (gs.room.game.config.timeShared)
+    if (isSharedClockForTeam(otherTeam))
         return gs.room.game.getTeamTime(otherTeam);
 
     let minimum: number | undefined;

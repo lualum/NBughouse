@@ -1,0 +1,126 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { Color } from "../../shared/src/chess";
+import { Player, PlayerStatus } from "../../shared/src/player";
+import { Room, Team } from "../../shared/src/room";
+
+test("simul rooms use one board per active opponent and assign the exhibitor to each", () => {
+    const host = new Player("host", "Host");
+    const opponents = [
+        new Player("one", "One"),
+        new Player("two", "Two"),
+        new Player("three", "Three"),
+    ];
+    const room = new Room("SIML", host.id);
+    for (const player of [host, ...opponents]) room.addPlayer(player);
+
+    room.updateConfig({
+        matchNum: 4,
+        initialBoard: "taijitu+accolade+half-piece+koedem",
+    });
+    room.updateConfig({
+        simultaneousExhibition: true,
+        exhibitorID: opponents[0].id,
+    });
+
+    assert.equal(room.game.config.matchNum, opponents.length);
+    assert.equal(room.game.config.regularMatchNum, 4);
+    assert.equal(room.game.config.initialBoard, "taijitu");
+    assert.equal(room.game.config.pocketShare, "disabled");
+    assert.equal(room.game.getMoveRules().turnless, true);
+    assert.equal(room.game.getMoveRules().accolade, false);
+
+    assert.equal(room.tryStartRoom(1000), true);
+    const assignedOpponents = new Set<string>();
+    for (const match of room.game.matches) {
+        assert.equal(match.getPlayerTeam(Team.RED)?.id, opponents[0].id);
+        const opponent = match.getPlayerTeam(Team.BLUE);
+        assert.ok(opponent);
+        assignedOpponents.add(opponent.id);
+        assert.equal(match.isPlayerAssigned(Color.WHITE), true);
+        assert.equal(match.isPlayerAssigned(Color.BLACK), true);
+    }
+    assert.deepEqual(
+        assignedOpponents,
+        new Set([host.id, opponents[1].id, opponents[2].id]),
+    );
+
+    const restored = Room.deserialize(room.serialize());
+    assert.equal(restored.game.config.simultaneousExhibition, true);
+    assert.equal(restored.game.config.exhibitorID, opponents[0].id);
+});
+
+test("simul board count follows connected non-spectating opponents and restores regular count", () => {
+    const host = new Player("host", "Host");
+    const first = new Player("first", "First");
+    const second = new Player("second", "Second");
+    const room = new Room("SIML", host.id);
+    for (const player of [host, first, second]) room.addPlayer(player);
+    room.updateConfig({ matchNum: 5 });
+    room.updateConfig({
+        simultaneousExhibition: true,
+        exhibitorID: host.id,
+    });
+
+    assert.equal(room.game.config.matchNum, 2);
+    const third = new Player("third", "Third");
+    room.addPlayer(third);
+    assert.equal(room.game.config.matchNum, 3);
+
+    second.status = PlayerStatus.SPECTATING;
+    room.syncSimulMatchCount();
+    assert.equal(room.game.config.matchNum, 2);
+
+    room.updateConfig({ simultaneousExhibition: false });
+    assert.equal(room.game.config.matchNum, 5);
+    assert.equal(room.game.config.exhibitorID, undefined);
+});
+
+test("simul clocks use separate role times and share only enabled role clocks", () => {
+    const host = new Player("host", "Host");
+    const opponents = [new Player("one", "One"), new Player("two", "Two")];
+    const room = new Room("SIMT", host.id);
+    for (const player of [host, ...opponents]) room.addPlayer(player);
+    room.updateConfig({
+        simultaneousExhibition: true,
+        exhibitorID: host.id,
+        exhibitorTimeBase: 120,
+        participantTimeBase: 75,
+        exhibitorTimeShared: true,
+        participantTimeShared: false,
+    });
+
+    assert.equal(room.tryStartRoom(1000), true);
+    for (const match of room.game.matches) {
+        assert.equal(match.getPlayerTeam(Team.RED)?.id, host.id);
+        const redColor = match.getTeam(Color.WHITE) === Team.RED
+            ? Color.WHITE
+            : Color.BLACK;
+        const blueColor = redColor === Color.WHITE ? Color.BLACK : Color.WHITE;
+        assert.equal(redColor === Color.WHITE ? match.whiteTime : match.blackTime, 60_000);
+        assert.equal(blueColor === Color.WHITE ? match.whiteTime : match.blackTime, 75_000);
+    }
+
+    const restored = Room.deserialize(room.serialize());
+    assert.equal(restored.game.config.exhibitorTimeBase, 120);
+    assert.equal(restored.game.config.participantTimeBase, 75);
+    assert.equal(restored.game.config.exhibitorTimeShared, true);
+    assert.equal(restored.game.config.participantTimeShared, false);
+
+    const [first, second] = room.game.matches;
+    const firstRedColor = first.getTeam(Color.WHITE) === Team.RED
+        ? Color.WHITE
+        : Color.BLACK;
+    const secondRedColor = second.getTeam(Color.WHITE) === Team.RED
+        ? Color.WHITE
+        : Color.BLACK;
+    if (firstRedColor === Color.WHITE) first.whiteTime = -1;
+    else first.blackTime = -1;
+    if (secondRedColor === Color.WHITE) second.whiteTime = 100_000;
+    else second.blackTime = 100_000;
+    assert.equal(room.game.checkTimeout(), undefined);
+
+    if (secondRedColor === Color.WHITE) second.whiteTime = -100_000;
+    else second.blackTime = -100_000;
+    assert.equal(room.game.checkTimeout()?.team, Team.RED);
+});

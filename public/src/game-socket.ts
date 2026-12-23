@@ -194,6 +194,11 @@ export function initGameSocket(): void {
         gs.room.hasFinishedGame = false;
         gs.room.revision = 0;
         gs.room.setGame(raw);
+        const renderedBoardCount = document.querySelectorAll(
+            "#game-area .match-container",
+        ).length;
+        if (renderedBoardCount !== gs.room.game.matches.length)
+            rebuildRoomBoardElements();
         for (const match of gs.room.game.matches) match.lastMoveTime = timeStarted;
         clearLastMoves();
         resetLowTimeWarnings();

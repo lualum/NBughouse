@@ -43,16 +43,10 @@
 }
 
 #game-area.grid-mode {
-   display: flex;
-   flex-wrap: wrap;
+   display: grid;
    align-items: center;
    place-content: safe center;
-   overflow-x: hidden;
-   overflow-y: auto;
-}
-
-#game-area.grid-mode.dual-board-ui {
-   align-items: center;
+   overflow: hidden;
 }
 
 #game-area .match-container {

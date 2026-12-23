@@ -144,6 +144,7 @@ function shouldForceGridMode(): boolean {
 }
 
 function setGridMode(enabled: boolean, forceLayout = false): void {
+    if (!enabled && shouldForceGridMode()) enabled = true;
     if (gridMode === enabled && !forceLayout) return;
 
     gridMode = enabled;
@@ -200,7 +201,7 @@ export function updateBoardLayout(): void {
     const status = gs.room?.status;
     const playing = status === RoomStatus.PLAYING;
     const finished = gs.room?.hasFinishedGame;
-    const useDualBoardUI = boardCount === 2 && playing && gs.settings.dualBoardUI;
+    const useDualBoardUI = boardCount === 2;
 
     const style = getComputedStyle(gameArea);
     const paddingLeft = readPixelValue(style.paddingLeft);
@@ -265,6 +266,9 @@ export function updateBoardLayout(): void {
     setBoardNavigationLayout(layoutMatches, layoutRoomStatus);
     gameArea.classList.toggle("dual-board-ui", useDualBoardUI);
     for (const [index, match] of matches.entries()) match.style.order = String(index);
+    gameArea.style.gridTemplateColumns = gridMode
+        ? `repeat(${columnCount}, max-content)`
+        : "";
 
     if (!gridMode) {
         const width = Math.max(0, Math.min(availableWidth, availableHeight * visualRatio));
@@ -280,7 +284,9 @@ export function updateBoardLayout(): void {
         // Only emphasize a board when this player controls exactly one of
         // them. Spectators control neither board, so both boards should get
         // the same amount of space.
-        const secondaryScale = controlledBoardIDs.length === 1 ? dualBoardSecondaryScale : 1;
+        const secondaryScale = gs.settings.dualBoardUI && controlledBoardIDs.length === 1
+            ? dualBoardSecondaryScale
+            : 1;
         const normalWidth = Math.max(
             0,
             Math.min(

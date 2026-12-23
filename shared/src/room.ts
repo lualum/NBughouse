@@ -157,6 +157,7 @@ export class Room {
     addPlayer(player: Player): void {
         if (!this.hostID) this.hostID = player.id;
         this.players.set(player.id, player);
+        this.syncSimulMatchCount();
 
         if (this.hasFinishedGame)
             for (const match of this.game.matches)
@@ -173,6 +174,7 @@ export class Room {
             this.hostID = reassignHost
                 ? this.nextConnectedPlayerID()
                 : undefined;
+        this.syncSimulMatchCount();
     }
 
     removePlayerFromBoards(id: string): void {
@@ -215,16 +217,21 @@ export class Room {
 
     tryStartRoom(currentTime: number = Date.now()): boolean {
         if (this.status !== RoomStatus.LOBBY) return false;
+        this.syncSimulMatchCount(true);
         if (this.kind === "bot" && !this.game.matches.some(match =>
             [match.whitePlayer, match.blackPlayer].some(player =>
                 player && !player.isBot && player.status === PlayerStatus.CONNECTED))) return false;
 
-        const assignPlayers =
-            this.hasFinishedGame || this.game.config.playerAssignment === "random"
-                ? randomizeMatchPlayers
-                : fillEmptyMatchPlayers;
-        if (this.kind !== "bot" && !assignPlayers(this.game.matches, this.connectedPlayers()))
-            return false;
+        if (this.game.config.simultaneousExhibition) {
+            if (!this.assignSimultaneousExhibitionPlayers()) return false;
+        } else {
+            const assignPlayers =
+                this.hasFinishedGame || this.game.config.playerAssignment === "random"
+                    ? randomizeMatchPlayers
+                    : fillEmptyMatchPlayers;
+            if (this.kind !== "bot" && !assignPlayers(this.game.matches, this.connectedPlayers()))
+                return false;
+        }
 
         for (const match of this.game.matches)
             if (!match.whitePlayer || !match.blackPlayer) return false;
@@ -238,9 +245,8 @@ export class Room {
         this.startedAt = currentTime;
 
         for (const match of this.game.matches) {
-            const startingTime = this.game.config.timeBase * 1000;
-            match.whiteTime = startingTime;
-            match.blackTime = startingTime;
+            match.whiteTime = this.getStartingTime(match, Color.WHITE);
+            match.blackTime = this.getStartingTime(match, Color.BLACK);
             match.lastMoveTime = currentTime;
             match.queued = { moves: [], color: Color.WHITE };
             resetMatchChess(match, this.game.config.initialBoard);
@@ -253,6 +259,66 @@ export class Room {
         return [...this.players.values()].filter(
             (player) => player.status === PlayerStatus.CONNECTED,
         );
+    }
+
+    private getStartingTime(match: Match, color: Color): number {
+        const config = this.game.config;
+        if (!config.simultaneousExhibition) return config.timeBase * 1000;
+
+        const exhibitor = match.getTeam(color) === Team.RED;
+        const shared = exhibitor
+            ? config.exhibitorTimeShared
+            : config.participantTimeShared;
+        const base = exhibitor
+            ? config.exhibitorTimeBase
+            : config.participantTimeBase;
+        return (base * 1000) / (shared ? config.matchNum : 1);
+    }
+
+    syncSimulMatchCount(force = false): boolean {
+        if (
+            this.status !== RoomStatus.LOBBY ||
+            (this.hasFinishedGame && !force) ||
+            !this.game.config.simultaneousExhibition
+        )
+            return false;
+
+        const players = this.connectedPlayers().filter((player) => !player.isBot);
+        const exhibitor = players.find(
+            (player) => player.id === this.game.config.exhibitorID,
+        ) ?? players.find((player) => player.id === this.hostID) ?? players[0];
+        const exhibitorID = exhibitor?.id;
+        const matchNum = Math.max(1, players.length - (exhibitor ? 1 : 0));
+        let changed = false;
+
+        if (this.game.config.exhibitorID !== exhibitorID) {
+            this.game.config.exhibitorID = exhibitorID;
+            changed = true;
+        }
+        if (this.game.config.matchNum !== matchNum) {
+            this.game.config.matchNum = matchNum;
+            this.rebuildMatches();
+            changed = true;
+        }
+        return changed;
+    }
+
+    private assignSimultaneousExhibitionPlayers(): boolean {
+        const players = this.connectedPlayers().filter((player) => !player.isBot);
+        const exhibitor = players.find(
+            (player) => player.id === this.game.config.exhibitorID,
+        );
+        const opponents = players.filter((player) => player !== exhibitor);
+        if (!exhibitor || opponents.length === 0 || opponents.length !== this.game.matches.length)
+            return false;
+
+        for (const [index, match] of this.game.matches.entries()) {
+            match.removePlayer(Color.WHITE);
+            match.removePlayer(Color.BLACK);
+            setMatchPlayerTeam(match, Team.RED, exhibitor, true);
+            setMatchPlayerTeam(match, Team.BLUE, opponents[index], true);
+        }
+        return true;
     }
 
     endRoom(winner?: Team, finishedAt?: number, reason?: string) {
@@ -303,7 +369,11 @@ export class Room {
         let halfPieceFactorChanged = false;
         const hadHalfPiece = hasInitialBoardVariant(this.game.config.initialBoard, "half-piece");
 
-        if (typeof config.matchNum === "number") {
+        if (
+            typeof config.matchNum === "number" &&
+            !this.game.config.simultaneousExhibition &&
+            config.simultaneousExhibition !== true
+        ) {
             const matchNum = clampInteger(
                 config.matchNum,
                 minMatches,
@@ -311,6 +381,7 @@ export class Room {
             );
             if (this.game.config.matchNum !== matchNum) {
                 this.game.config.matchNum = matchNum;
+                this.game.config.regularMatchNum = matchNum;
                 changed = true;
                 matchNumChanged = true;
             }
@@ -324,6 +395,19 @@ export class Room {
             );
             if (this.game.config.timeBase !== timeBase) {
                 this.game.config.timeBase = timeBase;
+                changed = true;
+                timeBaseChanged = true;
+            }
+        }
+
+        for (const [setting, value] of [
+            ["exhibitorTimeBase", config.exhibitorTimeBase],
+            ["participantTimeBase", config.participantTimeBase],
+        ] as const) {
+            if (typeof value !== "number") continue;
+            const timeBase = clampInteger(value, minTimeBase, maxTimeBase);
+            if (this.game.config[setting] !== timeBase) {
+                this.game.config[setting] = timeBase;
                 changed = true;
                 timeBaseChanged = true;
             }
@@ -357,6 +441,61 @@ export class Room {
             changed = true;
         }
 
+        for (const [setting, value] of [
+            ["exhibitorTimeShared", config.exhibitorTimeShared],
+            ["participantTimeShared", config.participantTimeShared],
+        ] as const) {
+            if (typeof value === "boolean" && this.game.config[setting] !== value) {
+                this.game.config[setting] = value;
+                changed = true;
+                timeBaseChanged = true;
+            }
+        }
+
+        if (typeof config.simultaneousExhibition === "boolean") {
+            if (
+                config.simultaneousExhibition &&
+                !this.game.config.simultaneousExhibition
+            )
+                this.game.config.regularMatchNum = this.game.config.matchNum;
+            if (
+                !config.simultaneousExhibition &&
+                this.game.config.simultaneousExhibition
+            ) {
+                this.game.config.matchNum = this.game.config.regularMatchNum;
+                matchNumChanged = true;
+            }
+            if (
+                this.game.config.simultaneousExhibition !==
+                config.simultaneousExhibition
+            ) {
+                this.game.config.simultaneousExhibition =
+                    config.simultaneousExhibition;
+                changed = true;
+                timeBaseChanged = true;
+            }
+        }
+
+        if (typeof config.exhibitorID === "string") {
+            const exhibitor = this.players.get(config.exhibitorID);
+            if (
+                exhibitor &&
+                !exhibitor.isBot &&
+                exhibitor.status === PlayerStatus.CONNECTED &&
+                this.game.config.exhibitorID !== exhibitor.id
+            ) {
+                this.game.config.exhibitorID = exhibitor.id;
+                changed = true;
+            }
+        }
+        if (
+            !this.game.config.simultaneousExhibition &&
+            this.game.config.exhibitorID !== undefined
+        ) {
+            this.game.config.exhibitorID = undefined;
+            changed = true;
+        }
+
         if (
             typeof config.initialBoard === "string" &&
             config.initialBoard.trim().length > 0 &&
@@ -365,6 +504,22 @@ export class Room {
             this.game.config.initialBoard = normalizeInitialBoard(config.initialBoard.trim());
             changed = true;
             initialBoardChanged = true;
+        }
+
+        if (this.game.config.simultaneousExhibition) {
+            const initialBoard = this.game.config.initialBoard
+                .split("+")
+                .filter((variant) =>
+                    variant !== "accolade" &&
+                    variant !== "half-piece" &&
+                    variant !== "koedem",
+                )
+                .join("+") || "default";
+            if (initialBoard !== this.game.config.initialBoard) {
+                this.game.config.initialBoard = initialBoard;
+                changed = true;
+                initialBoardChanged = true;
+            }
         }
 
         if (
@@ -379,6 +534,7 @@ export class Room {
         const hasHalfPiece = hasInitialBoardVariant(this.game.config.initialBoard, "half-piece");
         let pocketShare = config.pocketShare;
         if (hasHalfPiece !== hadHalfPiece) pocketShare = hasHalfPiece ? "shared" : "none";
+        if (this.game.config.simultaneousExhibition) pocketShare = "disabled";
         if ((pocketShare === "color" || pocketShare === "shared" || pocketShare === "none" || pocketShare === "disabled") &&
             this.game.config.pocketShare !== pocketShare) {
             this.game.config.pocketShare = pocketShare;
@@ -444,6 +600,24 @@ export class Room {
             changed = true;
         }
 
+        if (this.game.config.simultaneousExhibition) {
+            const players = this.connectedPlayers().filter((player) => !player.isBot);
+            const exhibitor = players.find(
+                (player) => player.id === this.game.config.exhibitorID,
+            ) ?? players.find((player) => player.id === this.hostID) ?? players[0];
+            const exhibitorID = exhibitor?.id;
+            const matchNum = Math.max(1, players.length - (exhibitor ? 1 : 0));
+            if (this.game.config.exhibitorID !== exhibitorID) {
+                this.game.config.exhibitorID = exhibitorID;
+                changed = true;
+            }
+            if (this.game.config.matchNum !== matchNum) {
+                this.game.config.matchNum = matchNum;
+                changed = true;
+                matchNumChanged = true;
+            }
+        }
+
         if (!changed) return false;
 
         if (matchNumChanged) this.rebuildMatches();
@@ -456,22 +630,21 @@ export class Room {
 
     private rebuildMatches(): void {
         const oldMatches = this.game.matches;
-        const startingTime = this.game.config.timeBase * 1000;
         const matches: Match[] = [];
 
         for (let index = 0; index < this.game.config.matchNum; index++) {
             const existing = oldMatches[index];
-            const match = existing ?? new Match(startingTime, index % 2 === 1);
+            const match = existing ?? new Match(0, index % 2 === 1);
 
             if (!existing) {
-                match.whiteTime = startingTime;
-                match.blackTime = startingTime;
                 match.lastMoveTime = Date.now();
                 resetMatchChess(match, this.game.config.initialBoard);
                 match.queued = { moves: [], color: Color.WHITE };
                 match.flipped = index % 2 === 1;
             }
 
+            match.whiteTime = this.getStartingTime(match, Color.WHITE);
+            match.blackTime = this.getStartingTime(match, Color.BLACK);
             matches.push(match);
         }
 
@@ -479,19 +652,17 @@ export class Room {
     }
 
     private updateLobbyMatchTimes(): void {
-        const startingTime = this.game.config.timeBase * 1000;
         for (const match of this.game.matches) {
-            match.whiteTime = startingTime;
-            match.blackTime = startingTime;
+            match.whiteTime = this.getStartingTime(match, Color.WHITE);
+            match.blackTime = this.getStartingTime(match, Color.BLACK);
             match.lastMoveTime = Date.now();
         }
     }
 
     private resetLobbyMatches(): void {
-        const startingTime = this.game.config.timeBase * 1000;
         for (const match of this.game.matches) {
-            match.whiteTime = startingTime;
-            match.blackTime = startingTime;
+            match.whiteTime = this.getStartingTime(match, Color.WHITE);
+            match.blackTime = this.getStartingTime(match, Color.BLACK);
             match.lastMoveTime = Date.now();
             match.queued = { moves: [], color: Color.WHITE };
             resetMatchChess(match, this.game.config.initialBoard);
@@ -572,7 +743,6 @@ export class Game {
         move: Move,
         currentTime: number = Date.now(),
     ): boolean {
-        if (this.config.pocketShare === "disabled") return true;
         if (this.config.pocketShare === "none") {
             const targets = this.getCaptureRecipientBoards(matchIndex);
             if (move.captureRecipient !== undefined &&
@@ -719,6 +889,43 @@ export class Game {
     }
 
     checkTimeout(): { team: Team; player: Player } | undefined {
+        if (this.config.simultaneousExhibition) {
+            const teamTimes = [Team.RED, Team.BLUE].map((team) => {
+                const shared = team === Team.RED
+                    ? this.config.exhibitorTimeShared
+                    : this.config.participantTimeShared;
+                if (shared) {
+                    return {
+                        team,
+                        time: this.getTeamTime(team),
+                        player: this.getLowestTimePlayer(team),
+                    };
+                }
+
+                let time = Infinity;
+                let player: Player | undefined;
+                for (const match of this.matches) {
+                    const color = match.getTeam(Color.WHITE) === team
+                        ? Color.WHITE
+                        : Color.BLACK;
+                    const sideTime = color === Color.WHITE
+                        ? match.whiteTime
+                        : match.blackTime;
+                    if (sideTime < time) {
+                        time = sideTime;
+                        player = match.getPlayer(color);
+                    }
+                }
+                return { team, time, player };
+            });
+            const expired = teamTimes
+                .filter(({ time }) => time <= 0)
+                .sort((a, b) => a.time - b.time)[0];
+            return expired?.player
+                ? { team: expired.team, player: expired.player }
+                : undefined;
+        }
+
         if (this.config.timeShared) {
             const blueTime = this.getTeamTime(Team.BLUE);
             const redTime = this.getTeamTime(Team.RED);
@@ -1033,9 +1240,10 @@ function setMatchPlayerTeam(
     match: Match,
     team: Team,
     player: Player | undefined,
+    assigned = false,
 ): void {
     const color = (team === Team.BLUE) === match.flipped ? Color.WHITE : Color.BLACK;
-    if (player) match.setPlayer(player, color);
+    if (player) match.setPlayer(player, color, assigned);
     else match.removePlayer(color);
 }
 

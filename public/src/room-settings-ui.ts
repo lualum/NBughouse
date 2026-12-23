@@ -5,9 +5,10 @@ import type {
     TimeType,
 } from "@shared/config";
 import { hasInitialBoardVariant, isHalfPieceFactor, isKungFuInitialBoard } from "@shared/config";
+import { getPlayerDisplayName, PlayerStatus } from "@shared/player";
 import { RoomStatus } from "@shared/room";
 import { gs } from "./session";
-import { createSettingsSelect, syncHoverPreviewSelect } from "./settings-ui";
+import { createSettingsSelect, populateSelect, syncHoverPreviewSelect } from "./settings-ui";
 
 let roomSettingsSaveTimeout: number | undefined;
 const roomSettingsSaveDelay = 300;
@@ -23,11 +24,23 @@ export function initRoomSettingsUI(): void {
     botSpeedInput.addEventListener("change", flushRoomSettingsSave);
     botSpeedInput.addEventListener("blur", flushRoomSettingsSave);
     const moreSettingsButton = document.querySelector("#more-room-settings-btn");
+    const simultaneousExhibitionButton = document.querySelector<HTMLButtonElement>(
+        "#simultaneous-exhibition-btn",
+    );
+    const exhibitorSelect = document.querySelector<HTMLSelectElement>(
+        "#setting-simul-exhibitor",
+    );
     const variantButtons = document.querySelectorAll<HTMLButtonElement>(
         ".room-variant-button",
     );
     const timeBonusInput = document.querySelector("#setting-time-bonus");
     const timeSharedInput = document.querySelector("#setting-time-shared");
+    const exhibitionTimeInputs = document.querySelectorAll<HTMLInputElement>(
+        "#setting-simul-exhibitor-time, #setting-simul-participant-time",
+    );
+    const exhibitionSharedInputs = document.querySelectorAll<HTMLInputElement>(
+        "#setting-simul-exhibitor-shared, #setting-simul-participant-shared",
+    );
     const initialBoardModeSelect = document.querySelector(
         "#setting-initial-board-mode",
     ) as HTMLSelectElement | null;
@@ -41,9 +54,24 @@ export function initRoomSettingsUI(): void {
         setMoreRoomSettingsOpen(open);
     });
 
+    simultaneousExhibitionButton?.addEventListener("click", () => {
+        if (!canEditRoomSettings() || !gs.room) return;
+        const enabled = !gs.room.game.config.simultaneousExhibition;
+        gs.game.send("update-room-settings", {
+            simultaneousExhibition: enabled,
+            exhibitorID: enabled
+                ? gs.room.game.config.exhibitorID ?? gs.room.hostID ?? gs.player.id
+                : undefined,
+            ...(enabled ? { pocketShare: "disabled" as const } : {}),
+        });
+    });
+    exhibitorSelect?.addEventListener("change", flushRoomSettingsSave);
+
     for (const selector of [
         "#setting-match-num",
         "#setting-time-base",
+        "#setting-simul-exhibitor-time",
+        "#setting-simul-participant-time",
         "#setting-time-bonus",
         "#setting-piece-cooldown",
         "#setting-pocket-cooldown",
@@ -58,9 +86,13 @@ export function initRoomSettingsUI(): void {
     for (const selector of [
         "#setting-match-num",
         "#setting-time-base",
+        "#setting-simul-exhibitor-time",
+        "#setting-simul-participant-time",
         "#setting-time-bonus",
         "#setting-time-type",
         "#setting-time-shared",
+        "#setting-simul-exhibitor-shared",
+        "#setting-simul-participant-shared",
         "#setting-piece-cooldown",
         "#setting-pocket-cooldown",
         "#setting-half-piece-factor",
@@ -70,6 +102,7 @@ export function initRoomSettingsUI(): void {
         "#setting-promotion-type",
         "#setting-pawn-drop-ranks",
         "#setting-pocket-share",
+        "#setting-simul-exhibitor",
     ])
         document
             .querySelector(selector)
@@ -77,6 +110,10 @@ export function initRoomSettingsUI(): void {
 
     timeBonusInput?.addEventListener("keydown", stopRoomSettingsInputShortcut);
     timeSharedInput?.addEventListener("keydown", stopRoomSettingsInputShortcut);
+    for (const input of exhibitionTimeInputs)
+        input.addEventListener("keydown", stopRoomSettingsInputShortcut);
+    for (const input of exhibitionSharedInputs)
+        input.addEventListener("keydown", stopRoomSettingsInputShortcut);
     document.querySelector("#setting-half-piece-factor")
         ?.addEventListener("keydown", stopRoomSettingsInputShortcut);
     initialBoardFenInput?.addEventListener(
@@ -212,6 +249,18 @@ export function updateRoomSettingsUI(): void {
     const timeSharedInput = document.querySelector(
         "#setting-time-shared",
     ) as HTMLInputElement;
+    const exhibitorTimeInput = document.querySelector<HTMLInputElement>(
+        "#setting-simul-exhibitor-time",
+    )!;
+    const participantTimeInput = document.querySelector<HTMLInputElement>(
+        "#setting-simul-participant-time",
+    )!;
+    const exhibitorSharedInput = document.querySelector<HTMLInputElement>(
+        "#setting-simul-exhibitor-shared",
+    )!;
+    const participantSharedInput = document.querySelector<HTMLInputElement>(
+        "#setting-simul-participant-shared",
+    )!;
     const initialBoardModeSelect = document.querySelector(
         "#setting-initial-board-mode",
     ) as HTMLSelectElement;
@@ -231,6 +280,7 @@ export function updateRoomSettingsUI(): void {
         "#setting-pocket-share",
     ) as HTMLSelectElement;
     const halfPieceFactorInput = document.querySelector<HTMLInputElement>("#setting-half-piece-factor")!;
+    const exhibitorSelect = document.querySelector<HTMLSelectElement>("#setting-simul-exhibitor")!;
     const variantButtons = document.querySelectorAll<HTMLButtonElement>(
         ".room-variant-button",
     );
@@ -244,6 +294,10 @@ export function updateRoomSettingsUI(): void {
     halfPieceFactorInput.value = gs.room.game.config.halfPieceFactor.toString();
     timeTypeSelect.value = gs.room.game.config.timeType;
     timeSharedInput.checked = gs.room.game.config.timeShared;
+    exhibitorTimeInput.value = gs.room.game.config.exhibitorTimeBase.toString();
+    participantTimeInput.value = gs.room.game.config.participantTimeBase.toString();
+    exhibitorSharedInput.checked = gs.room.game.config.exhibitorTimeShared;
+    participantSharedInput.checked = gs.room.game.config.participantTimeShared;
     setInitialBoardUI(
         initialBoardModeSelect,
         initialBoardFenInput,
@@ -253,6 +307,13 @@ export function updateRoomSettingsUI(): void {
     promotionTypeSelect.value = gs.room.game.config.promotionType;
     pawnDropRanksInput.value = gs.room.game.config.pawnDropRanks;
     pocketShareSelect.value = gs.room.game.config.pocketShare;
+    populateSelect(
+        exhibitorSelect,
+        [...gs.room.players.values()]
+            .filter((player) => !player.isBot && player.status === PlayerStatus.CONNECTED)
+            .map((player) => ({ value: player.id, label: getPlayerDisplayName(player) })),
+        gs.room.game.config.exhibitorID ?? gs.room.hostID ?? "",
+    );
     syncHoverPreviewSelect(timeTypeSelect);
     syncHoverPreviewSelect(initialBoardModeSelect);
     syncRoomVariantButtons(initialBoardModeSelect);
@@ -262,6 +323,20 @@ export function updateRoomSettingsUI(): void {
 
     const editable = canEditRoomSettings();
     const isBot = gs.room.kind === "bot";
+    const simul = gs.room.game.config.simultaneousExhibition;
+    document.querySelector("#setting-time-base-field")?.classList.toggle("hidden", simul);
+    document.querySelector("#setting-time-shared-field")?.classList.toggle("hidden", simul);
+    document.querySelector("#setting-simul-exhibitor-time-field")?.classList.toggle("hidden", !simul);
+    document.querySelector("#setting-simul-participant-time-field")?.classList.toggle("hidden", !simul);
+    document.querySelector("#setting-simul-shared-clock-fields")?.classList.toggle("hidden", !simul);
+    document.querySelector("#setting-simul-exhibitor-field")?.classList.toggle("hidden", !simul);
+    document.querySelector("#setting-match-num-field")?.classList.toggle("hidden", simul);
+    const simulButton = document.querySelector<HTMLButtonElement>("#simultaneous-exhibition-btn");
+    simulButton?.setAttribute("aria-pressed", simul.toString());
+    if (simulButton) simulButton.disabled = !editable || isBot;
+    exhibitorSelect.disabled = !editable || isBot || !simul;
+    document.querySelector("#more-room-settings-btn")?.classList.toggle("hidden", isBot);
+    document.querySelector("#simultaneous-exhibition-btn")?.classList.toggle("hidden", isBot);
     const botLevelInput = document.querySelector<HTMLInputElement>("#setting-bot-level")!;
     document.querySelector("#bot-level-field")?.classList.toggle("hidden", !isBot);
     botLevelInput.value = String(gs.room.botLevel);
@@ -276,33 +351,53 @@ export function updateRoomSettingsUI(): void {
     if (!isBot) document.querySelector<HTMLElement>("#bot-room-error")!.textContent = "";
     matchInput.min = isBot ? "2" : "1";
     matchInput.max = isBot ? "3" : "8";
-    timeSharedInput.closest("label")?.classList.toggle("hidden", isBot);
-    document.querySelector("#more-room-settings-btn")?.classList.toggle("hidden", isBot);
+    timeSharedInput.closest("label")?.classList.toggle("hidden", isBot || simul);
     if (isBot) setMoreRoomSettingsOpen(false);
     const clockSettingsLocked = isKungFuInitialBoard(
         gs.room.game.config.initialBoard,
     );
     for (const element of [
         matchInput,
+        exhibitorTimeInput,
+        participantTimeInput,
+        exhibitorSharedInput,
+        participantSharedInput,
         pieceCooldownInput,
         pocketCooldownInput,
         halfPieceFactorInput,
         initialBoardFenInput,
         pawnDropRanksInput,
-        ...variantButtons,
     ])
         element.disabled = !editable || (isBot && element !== matchInput);
+    for (const variantButton of variantButtons) {
+        const variant = variantButton.dataset.initialBoard;
+        variantButton.disabled =
+            !editable ||
+            (isBot && variantButton.dataset.initialBoard !== "960") ||
+            (simul && (
+                variant === "accolade" ||
+                variant === "half-piece" ||
+                variant === "koedem"
+            ));
+    }
     for (const select of [
         timeTypeSelect,
         initialBoardModeSelect,
-        dropAggressionSelect,
         promotionTypeSelect,
-        pocketShareSelect,
     ]) {
         select.disabled = !editable || isBot;
         select
             .nextElementSibling?.querySelector("button")
             ?.toggleAttribute("disabled", !editable || isBot);
+    }
+    for (const select of [dropAggressionSelect, pocketShareSelect]) {
+        select.disabled = !editable || isBot || simul;
+        select
+            .nextElementSibling?.querySelector("button")
+            ?.toggleAttribute("disabled", !editable || isBot || simul);
+    }
+    for (const element of [pocketCooldownInput, halfPieceFactorInput, pawnDropRanksInput]) {
+        element.disabled = !editable || isBot || simul;
     }
     setClockSettingsDisabled(!editable || clockSettingsLocked);
     if (isBot) {
@@ -358,7 +453,7 @@ function saveRoomSettings(): void {
 
     const matchInput = document.querySelector(
         "#setting-match-num",
-    ) as HTMLInputElement;
+    ) as HTMLInputElement | null;
     const timeInput = document.querySelector(
         "#setting-time-base",
     ) as HTMLInputElement;
@@ -377,6 +472,18 @@ function saveRoomSettings(): void {
     const timeSharedInput = document.querySelector(
         "#setting-time-shared",
     ) as HTMLInputElement;
+    const exhibitorTimeInput = document.querySelector<HTMLInputElement>(
+        "#setting-simul-exhibitor-time",
+    )!;
+    const participantTimeInput = document.querySelector<HTMLInputElement>(
+        "#setting-simul-participant-time",
+    )!;
+    const exhibitorSharedInput = document.querySelector<HTMLInputElement>(
+        "#setting-simul-exhibitor-shared",
+    )!;
+    const participantSharedInput = document.querySelector<HTMLInputElement>(
+        "#setting-simul-participant-shared",
+    )!;
     const initialBoardModeSelect = document.querySelector(
         "#setting-initial-board-mode",
     ) as HTMLSelectElement;
@@ -395,20 +502,24 @@ function saveRoomSettings(): void {
     const pocketShareSelect = document.querySelector(
         "#setting-pocket-share",
     ) as HTMLSelectElement;
-    const matchNum = readNumberSetting(matchInput);
+    const matchNum = matchInput ? readNumberSetting(matchInput) : undefined;
     const initialBoard = getInitialBoardSetting(
         initialBoardModeSelect,
         initialBoardFenInput,
     );
     const clockSettingsLocked = isKungFuInitialBoard(initialBoard);
     const timeBase = readNumberSetting(timeInput);
+    const exhibitorTimeBase = readNumberSetting(exhibitorTimeInput);
+    const participantTimeBase = readNumberSetting(participantTimeInput);
     const timeBonus = readNumberSetting(timeBonusInput);
     const pieceCooldown = readNumberSetting(pieceCooldownInput);
     const pocketCooldown = readNumberSetting(pocketCooldownInput);
     const halfPieceFactor = document.querySelector<HTMLInputElement>("#setting-half-piece-factor")!.valueAsNumber;
     if (
-        matchNum === undefined ||
-        (!clockSettingsLocked && timeBase === undefined) ||
+        (!gs.room.game.config.simultaneousExhibition && matchNum === undefined) ||
+        (!gs.room.game.config.simultaneousExhibition && !clockSettingsLocked && timeBase === undefined) ||
+        (gs.room.game.config.simultaneousExhibition && !clockSettingsLocked &&
+            (exhibitorTimeBase === undefined || participantTimeBase === undefined)) ||
         (!clockSettingsLocked && timeBonus === undefined) ||
         pieceCooldown === undefined ||
         pocketCooldown === undefined
@@ -416,7 +527,7 @@ function saveRoomSettings(): void {
         return;
 
     const settings = {
-        matchNum,
+        ...(matchNum !== undefined ? { matchNum } : {}),
         pieceCooldown,
         pocketCooldown,
         halfPieceFactor: isHalfPieceFactor(halfPieceFactor) ? halfPieceFactor : undefined,
@@ -426,6 +537,18 @@ function saveRoomSettings(): void {
         promotionType: promotionTypeSelect.value as PromotionType,
         pawnDropRanks: pawnDropRanksInput.value.trim(),
         pocketShare: pocketShareSelect.value as PocketShare,
+        simultaneousExhibition: gs.room.game.config.simultaneousExhibition,
+        exhibitorID: gs.room.game.config.simultaneousExhibition
+            ? document.querySelector<HTMLSelectElement>("#setting-simul-exhibitor")?.value
+            : undefined,
+        ...(gs.room.game.config.simultaneousExhibition
+            ? {
+                  exhibitorTimeBase,
+                  participantTimeBase,
+                  exhibitorTimeShared: exhibitorSharedInput.checked,
+                  participantTimeShared: participantSharedInput.checked,
+              }
+            : {}),
     };
 
     gs.game.send(
@@ -434,10 +557,11 @@ function saveRoomSettings(): void {
             ? settings
             : {
                   ...settings,
-                  timeBase,
                   timeBonus,
                   timeType: timeTypeSelect.value as TimeType,
-                  timeShared: timeSharedInput.checked,
+                  ...(!gs.room.game.config.simultaneousExhibition
+                      ? { timeBase, timeShared: timeSharedInput.checked }
+                      : {}),
               },
     );
 }
@@ -591,8 +715,28 @@ function setClockSettingsDisabled(disabled: boolean): void {
     const timeSharedInput = document.querySelector(
         "#setting-time-shared",
     ) as HTMLInputElement | null;
+    const exhibitorTimeInput = document.querySelector<HTMLInputElement>(
+        "#setting-simul-exhibitor-time",
+    );
+    const participantTimeInput = document.querySelector<HTMLInputElement>(
+        "#setting-simul-participant-time",
+    );
+    const exhibitorSharedInput = document.querySelector<HTMLInputElement>(
+        "#setting-simul-exhibitor-shared",
+    );
+    const participantSharedInput = document.querySelector<HTMLInputElement>(
+        "#setting-simul-participant-shared",
+    );
 
-    for (const element of [timeInput, timeBonusInput, timeSharedInput])
+    for (const element of [
+        timeInput,
+        timeBonusInput,
+        timeSharedInput,
+        exhibitorTimeInput,
+        participantTimeInput,
+        exhibitorSharedInput,
+        participantSharedInput,
+    ])
         if (element) element.disabled = disabled;
 
     if (!timeTypeSelect) return;

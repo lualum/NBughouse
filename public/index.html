@@ -263,10 +263,6 @@
 									<input type="checkbox" id="menu-setting-dual-board-ui" />
 									<span>Dual Board UI</span>
 								</label>
-								<label class="settings-toggle">
-									<input type="checkbox" id="menu-setting-disable-animations-low-time" />
-									<span>Disable animations below 1 minute</span>
-								</label>
 							</div>
 						</div>
 					</div>
@@ -308,6 +304,10 @@
 			</div>
 			<div id="settings-tab-panel" class="sidebar-tab-panel hidden">
 				<div id="room-settings">
+					<label id="setting-simul-exhibitor-field" class="settings-field hidden">
+						<span>Exhibitor</span>
+						<select id="setting-simul-exhibitor"></select>
+					</label>
 					<label id="bot-level-field" class="settings-field hidden">
 						<span>Bot level</span>
 						<input type="number" id="setting-bot-level" min="1" max="9" step="1" inputmode="numeric"
@@ -318,18 +318,36 @@
 						<input type="number" id="setting-bot-speed" min="1" max="9" step="1" inputmode="numeric"
 							aria-label="Bot speed" />
 					</label>
-					<label class="settings-field">
+					<label id="setting-match-num-field" class="settings-field">
 						<span>Boards</span>
 						<input type="number" id="setting-match-num" min="1" max="8" step="1" />
 					</label>
-					<label class="settings-field">
+					<label id="setting-time-base-field" class="settings-field">
 						<span>Time</span>
 						<input type="number" id="setting-time-base" min="30" max="3600" step="30" />
 					</label>
-					<label class="settings-toggle room-settings-toggle shared-team-clock-toggle">
+					<label id="setting-time-shared-field" class="settings-toggle room-settings-toggle shared-clock-toggle">
 						<input type="checkbox" id="setting-time-shared" />
 						<span>Shared team clocks</span>
 					</label>
+					<label id="setting-simul-exhibitor-time-field" class="settings-field hidden">
+						<span>Exhibitor time</span>
+						<input type="number" id="setting-simul-exhibitor-time" min="30" max="3600" step="30" />
+					</label>
+					<label id="setting-simul-participant-time-field" class="settings-field hidden">
+						<span>Participant time</span>
+						<input type="number" id="setting-simul-participant-time" min="30" max="3600" step="30" />
+					</label>
+					<div id="setting-simul-shared-clock-fields" class="simul-shared-clock-fields hidden">
+						<label class="settings-toggle room-settings-toggle shared-clock-toggle">
+							<input type="checkbox" id="setting-simul-exhibitor-shared" />
+							<span>Shared exhibitor</span>
+						</label>
+						<label class="settings-toggle room-settings-toggle shared-clock-toggle">
+							<input type="checkbox" id="setting-simul-participant-shared" />
+							<span>Shared participant</span>
+						</label>
+					</div>
 					<button id="more-room-settings-btn" class="room-settings-more-btn" type="button"
 						aria-expanded="false">
 						More settings
@@ -370,6 +388,11 @@
 								<span aria-hidden="true">Half Piece</span>
 							</button>
 						</div>
+							<button id="simultaneous-exhibition-btn" class="room-settings-exhibition-button" type="button"
+								aria-pressed="false">
+								<img src="%BASE_URL%assets/img/stack.svg" alt="" aria-hidden="true" />
+								<span>Simultaneous Exhibition</span>
+							</button>
 							<hr class="settings-divider" />
 						<label class="settings-field">
 							<span>Bonus</span>

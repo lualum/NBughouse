@@ -39,6 +39,8 @@ export function normalizeInitialBoard(initialBoard: InitialBoard): InitialBoard 
 export class GameConfig {
     /** Number of boards */
     matchNum: number;
+    /** Last non-simul board count, restored when exhibition mode is disabled. */
+    regularMatchNum: number;
     /** Initial amount of time in seconds */
     timeBase: number;
     /** Amount of increment/delay in seconds */
@@ -65,6 +67,18 @@ export class GameConfig {
     pocketCooldown: number;
     /** Captures of the same type needed to earn a whole pocket piece. */
     halfPieceFactor: number;
+    /** Whether the room is playing a simultaneous exhibition. */
+    simultaneousExhibition: boolean;
+    /** Player assigned to every board as the exhibitor. */
+    exhibitorID: string | undefined;
+    /** Initial amount of time for the exhibitor in exhibition mode. */
+    exhibitorTimeBase: number;
+    /** Initial amount of time for each participant in exhibition mode. */
+    participantTimeBase: number;
+    /** Whether the exhibitor shares one clock across exhibition boards. */
+    exhibitorTimeShared: boolean;
+    /** Whether participants share one clock across exhibition boards. */
+    participantTimeShared: boolean;
 
     constructor(
         matchNumber: number = 2,
@@ -81,8 +95,16 @@ export class GameConfig {
         pieceCooldown: number = 10,
         pocketCooldown: number = 10,
         halfPieceFactor: number = defaultHalfPieceFactor,
+        simultaneousExhibition = false,
+        exhibitorID?: string,
+        regularMatchNum: number = matchNumber,
+        exhibitorTimeBase: number = timeBase,
+        participantTimeBase: number = timeBase,
+        exhibitorTimeShared: boolean = timeShared,
+        participantTimeShared: boolean = timeShared,
     ) {
         this.matchNum = matchNumber;
+        this.regularMatchNum = regularMatchNum;
         this.timeBase = timeBase;
         this.timeBonus = timeBonus;
         this.timeType = timeType;
@@ -97,11 +119,18 @@ export class GameConfig {
         this.pocketCooldown = pocketCooldown;
         this.halfPieceFactor = isHalfPieceFactor(halfPieceFactor)
             ? halfPieceFactor : defaultHalfPieceFactor;
+        this.simultaneousExhibition = simultaneousExhibition;
+        this.exhibitorID = exhibitorID;
+        this.exhibitorTimeBase = exhibitorTimeBase;
+        this.participantTimeBase = participantTimeBase;
+        this.exhibitorTimeShared = exhibitorTimeShared;
+        this.participantTimeShared = participantTimeShared;
     }
 
     serialize(): Record<string, unknown> {
         return {
             "match-num": this.matchNum,
+            "regular-match-num": this.regularMatchNum,
             "time-base": this.timeBase,
             "time-bonus": this.timeBonus,
             "time-type": this.timeType,
@@ -115,6 +144,12 @@ export class GameConfig {
             "piece-cooldown": this.pieceCooldown,
             "pocket-cooldown": this.pocketCooldown,
             "half-piece-factor": this.halfPieceFactor,
+            "simultaneous-exhibition": this.simultaneousExhibition,
+            "exhibitor-id": this.exhibitorID,
+            "exhibitor-time-base": this.exhibitorTimeBase,
+            "participant-time-base": this.participantTimeBase,
+            "exhibitor-time-shared": this.exhibitorTimeShared,
+            "participant-time-shared": this.participantTimeShared,
         };
     }
 
@@ -158,6 +193,23 @@ export class GameConfig {
             (data["piece-cooldown"] ?? 10) as number,
             (data["pocket-cooldown"] ?? 10) as number,
             isHalfPieceFactor(halfPieceFactor) ? halfPieceFactor : defaultHalfPieceFactor,
+            data["simultaneous-exhibition"] === true,
+            typeof data["exhibitor-id"] === "string" ? data["exhibitor-id"] : undefined,
+            typeof data["regular-match-num"] === "number"
+                ? data["regular-match-num"]
+                : ((data["match-num"] ?? 2) as number),
+            typeof data["exhibitor-time-base"] === "number"
+                ? data["exhibitor-time-base"]
+                : ((data["time-base"] ?? 180) as number),
+            typeof data["participant-time-base"] === "number"
+                ? data["participant-time-base"]
+                : ((data["time-base"] ?? 180) as number),
+            typeof data["exhibitor-time-shared"] === "boolean"
+                ? data["exhibitor-time-shared"]
+                : ((data["time-shared"] ?? false) as boolean),
+            typeof data["participant-time-shared"] === "boolean"
+                ? data["participant-time-shared"]
+                : ((data["time-shared"] ?? false) as boolean),
         );
     }
 }

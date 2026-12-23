@@ -379,11 +379,13 @@ export function setupHandlers(socket: GameSocket): void {
 
         if (player.status === PlayerStatus.SPECTATING) {
             player.status = PlayerStatus.CONNECTED;
+            socket.room.syncSimulMatchCount();
             io.to(socket.room.code).emit(
                 "p-set-status",
                 socket.player.id,
                 PlayerStatus.CONNECTED,
             );
+            emitSimulRoomSettings(socket.room);
             return;
         }
 
@@ -399,6 +401,7 @@ export function setupHandlers(socket: GameSocket): void {
 
         const vacatedSeats = getPlayerSeats(socket.room, socket.player.id);
         player.status = PlayerStatus.SPECTATING;
+        socket.room.syncSimulMatchCount();
 
         socket.room.removePlayerFromBoards(socket.player.id);
         fillBotSeats(socket.room);
@@ -411,6 +414,7 @@ export function setupHandlers(socket: GameSocket): void {
             socket.player.id,
             PlayerStatus.SPECTATING,
         );
+        emitSimulRoomSettings(socket.room);
         if (socket.room.kind === "bot") io.to(socket.room.code).emit("joined-room", socket.room.serialize());
     });
 
@@ -680,9 +684,11 @@ function joinRoom(socket: GameSocket, code: string): void {
             playerInRoom.status === PlayerStatus.DISCONNECTED;
         playerInRoom.name = socket.player.name;
         playerInRoom.status = PlayerStatus.CONNECTED;
+        room.syncSimulMatchCount();
         if (!room.hostID) room.reassignHost();
         randomizeBotRoomHumans(room);
         socket.emit("joined-room", room.serialize());
+        emitSimulRoomSettings(room);
         if (room.kind === "bot" && room.status === RoomStatus.LOBBY)
             socket.to(room.code).emit("joined-room", room.serialize());
         socket
@@ -711,6 +717,7 @@ function joinRoom(socket: GameSocket, code: string): void {
             socket.player.name,
         );
         socket.emit("joined-room", room.serialize());
+        emitSimulRoomSettings(room);
         if (room.kind === "bot" && room.status === RoomStatus.LOBBY)
             socket.to(room.code).emit("joined-room", room.serialize());
         emitRoomServerChat(
@@ -791,6 +798,7 @@ function handleGamePlayerDisconnect(
 
     if (getPlayerSeats(room, socket.player.id).length === 0) {
         room.removePlayer(socket.player.id);
+        emitSimulRoomSettings(room);
         socket.to(room.code).emit("p-left-room", socket.player.id);
         socket.to(room.code).emit("room-host-updated", room.hostID);
         emitRoomServerChat(
@@ -825,12 +833,23 @@ function markPlayerDisconnected(socket: GameSocket, room: Room): void {
     if (!player) return;
 
     player.status = PlayerStatus.DISCONNECTED;
+    room.syncSimulMatchCount();
     socket
         .to(room.code)
         .emit("p-set-status", socket.player.id, PlayerStatus.DISCONNECTED);
+    emitSimulRoomSettings(room);
+}
+
+function emitSimulRoomSettings(room: Room): void {
+    if (
+        room.status === RoomStatus.LOBBY &&
+        room.game.config.simultaneousExhibition
+    )
+        io.to(room.code).emit("room-settings-updated", room.game.serialize());
 }
 
 function assignHumanBoard(room: Room, player: Player, boardID: number, color: Color): boolean {
+    if (room.game.config.simultaneousExhibition) return false;
     const board = room.game.matches[boardID];
     if (!board || player.status === PlayerStatus.DISCONNECTED) return false;
 

@@ -301,6 +301,7 @@ export function updateUIPlayerList(): void {
             const canHostAssign =
                 gs.room.hostID === gs.player.id &&
                 gs.room.status === RoomStatus.LOBBY &&
+                !gs.room.game.config.simultaneousExhibition &&
                 player.status !== PlayerStatus.DISCONNECTED;
             playerDiv.draggable = canHostAssign;
             if (canHostAssign) {

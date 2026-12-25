@@ -568,7 +568,12 @@ export function finishSimulBoard(
     finishedAt: number,
 ): void {
     if (room.game.matches[boardID]?.result !== undefined) return;
-    const roundComplete = room.finishSimulMatch(boardID, winner, finishedAt, reason);
+    const allBoardsFinished = room.finishSimulMatch(
+        boardID,
+        winner,
+        finishedAt,
+        reason,
+    );
     if (room.game.matches[boardID]?.result === undefined) return;
 
     io.to(room.code).emit(
@@ -578,7 +583,9 @@ export function finishSimulBoard(
         reason,
         finishedAt,
     );
-    if (!roundComplete) return;
+    // Board results are independent: a single loss or a majority on the
+    // remaining boards must not end the round before every board is complete.
+    if (!allBoardsFinished) return;
 
     const score = getSimulScoreLabel(room);
     const finalReason = `Simul round complete. ${score}.`;

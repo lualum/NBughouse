@@ -8,18 +8,29 @@ import { type GameSocket, io } from "../../server/src/state";
 
 type Event = { name: string; args: unknown[] };
 
-function setupSimulRoom() {
+function setupSimulRoom(opponentCount = 2) {
     const exhibitor = new Player("host", "Host");
-    const first = new Player("first", "First");
-    const second = new Player("second", "Second");
+    const opponents = Array.from(
+        { length: opponentCount },
+        (_, index) => new Player(
+            ["first", "second", "third"][index] ?? `opponent-${index}`,
+            ["First", "Second", "Third"][index] ?? `Opponent ${index + 1}`,
+        ),
+    );
     const room = new Room("SIMU", exhibitor.id);
-    for (const player of [exhibitor, first, second]) room.addPlayer(player);
+    for (const player of [exhibitor, ...opponents]) room.addPlayer(player);
     room.updateConfig({
         simultaneousExhibition: true,
         exhibitorID: exhibitor.id,
     });
     assert.equal(room.tryStartRoom(1000), true);
-    return { room, exhibitor, first, second };
+    return {
+        room,
+        exhibitor,
+        first: opponents[0],
+        second: opponents[1],
+        third: opponents[2],
+    };
 }
 
 function setupSocket(room: Room, player: Player, broadcasts: Event[]) {
@@ -104,6 +115,55 @@ test("draw offers are board-scoped and require the other player to accept", (t) 
     assert.equal(room.game.matches[1].result, undefined);
     assert.equal(room.status, RoomStatus.PLAYING);
     assert.equal(broadcasts.some(({ name }) => name === "ended-room"), false);
+});
+
+test("a single simul board loss does not end the round", (t) => {
+    const broadcasts: Event[] = [];
+    captureRoomBroadcasts(t, broadcasts);
+    const { room, exhibitor } = setupSimulRoom(3);
+    const exhibitorSocket = setupSocket(room, exhibitor, broadcasts);
+
+    exhibitorSocket.trigger("resign-simul-board", 0);
+
+    assert.equal(room.status, RoomStatus.PLAYING);
+    assert.equal(room.hasFinishedGame, false);
+    assert.equal(room.game.matches[0].result, Team.BLUE);
+    assert.equal(room.game.matches[1].result, undefined);
+    assert.equal(room.game.matches[2].result, undefined);
+    assert.equal(room.getSimulRoundScore().completed, 1);
+    assert.equal(broadcasts.some(({ name }) => name === "ended-room"), false);
+});
+
+test("a simul majority result does not end the round while boards remain", (t) => {
+    const broadcasts: Event[] = [];
+    captureRoomBroadcasts(t, broadcasts);
+    const { room, first, second, third } = setupSimulRoom(3);
+    const firstSocket = setupSocket(room, first, broadcasts);
+    const secondSocket = setupSocket(room, second, broadcasts);
+    const thirdSocket = setupSocket(room, third, broadcasts);
+
+    firstSocket.trigger("resign-simul-board", 0);
+    secondSocket.trigger("resign-simul-board", 1);
+
+    assert.equal(room.status, RoomStatus.PLAYING);
+    assert.equal(room.game.matches[0].result, Team.RED);
+    assert.equal(room.game.matches[1].result, Team.RED);
+    assert.equal(room.game.matches[2].result, undefined);
+    assert.deepEqual(room.getSimulRoundScore(), {
+        exhibitor: 2,
+        takers: 0,
+        completed: 2,
+        total: 3,
+    });
+    assert.equal(broadcasts.some(({ name }) => name === "ended-room"), false);
+
+    thirdSocket.trigger("resign-simul-board", 2);
+    assert.equal(room.status, RoomStatus.LOBBY);
+    assert.equal(room.getSimulRoundScore().completed, 3);
+    assert.equal(
+        broadcasts.filter(({ name }) => name === "ended-room").length,
+        1,
+    );
 });
 
 test("the final simul result logs the round score after every board is complete", (t) => {

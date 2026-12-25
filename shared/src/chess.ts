@@ -29,6 +29,8 @@ export interface MoveRules {
     forcePocketKingDrop?: boolean;
     accolade?: boolean;
     dropAggression?: "no-check" | "no-mate" | "mate";
+    /** Whether pocket drops can answer check (bughouse). Disabled for normal chess. */
+    pocketDrops?: boolean;
     /** Allow either color to move without changing the alternating turn. */
     turnless?: boolean;
 }
@@ -1173,20 +1175,25 @@ export class Chess {
             }
         }
 
-        const testDropPiece = { type: PieceType.QUEEN, color };
+        // Bughouse checkmate can be answered by dropping a pocket piece to
+        // block the check. Normal chess (including simultaneous exhibitions)
+        // has no pocket drop defense and uses standard board-move checkmate.
+        if (rules.pocketDrops !== false) {
+            const testDropPiece = { type: PieceType.QUEEN, color };
 
-        for (let row = 0; row < 8; row++) {
-            for (let col = 0; col < 8; col++) {
-                if (this.board[row][col]) continue;
+            for (let row = 0; row < 8; row++) {
+                for (let col = 0; col < 8; col++) {
+                    if (this.board[row][col]) continue;
 
-                this.board[row][col] = testDropPiece;
-                if (!this.isInCheck(this.turn)) {
+                    this.board[row][col] = testDropPiece;
+                    if (!this.isInCheck(this.turn)) {
+                        this.board[row][col] = undefined;
+                        this.turn = originalTurn;
+                        return false;
+                    }
+
                     this.board[row][col] = undefined;
-                    this.turn = originalTurn;
-                    return false;
                 }
-
-                this.board[row][col] = undefined;
             }
         }
 

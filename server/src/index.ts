@@ -184,14 +184,8 @@ setInterval(() => {
             const timeout = room.game.checkTimeout();
             if (timeout) {
                 if (room.game.config.simultaneousExhibition) {
-                    const boardID = room.game.matches.findIndex(
-                        (match) =>
-                            match.result === undefined &&
-                            [match.whitePlayer, match.blackPlayer].some(
-                                (player) => player?.id === timeout.player.id,
-                            ),
-                    );
-                    if (boardID >= 0) {
+                    const boardID = timeout.boardID;
+                    if (room.game.matches[boardID]?.result === undefined) {
                         const winningTeam =
                             timeout.team === Team.BLUE ? Team.RED : Team.BLUE;
                         finishSimulBoard(

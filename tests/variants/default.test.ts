@@ -41,6 +41,23 @@ test("drop aggression rejects checking and mating drops according to settings", 
     assert.equal(chess.getPocket(Color.WHITE).get(PieceType.QUEEN), 1);
 });
 
+test("normal chess checkmate ignores hypothetical pocket-drop defenses", () => {
+    const game = gameFor("default");
+    const chess = game.matches[0].chess;
+    chess.board = Array.from({ length: 8 }, () => Array(8).fill(undefined));
+    chess.turn = Color.BLACK;
+    chess.board[0][7] = { type: PieceType.KING, color: Color.BLACK };
+    chess.board[1][5] = { type: PieceType.PAWN, color: Color.BLACK };
+    chess.board[1][6] = { type: PieceType.PAWN, color: Color.BLACK };
+    chess.board[1][7] = { type: PieceType.PAWN, color: Color.BLACK };
+    chess.board[0][0] = { type: PieceType.ROOK, color: Color.WHITE };
+    chess.board[7][0] = { type: PieceType.KING, color: Color.WHITE };
+
+    assert.equal(chess.isCheckmate(), false);
+    game.config.pocketShare = "disabled";
+    assert.equal(chess.isCheckmate(game.getMoveRules()), true);
+});
+
 test("captures update the recipient's repetition history and independent drops leave other pockets alone", () => {
     const game = gameFor("default");
     game.matches.push(new Match(180000, false));

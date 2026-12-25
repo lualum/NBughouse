@@ -170,7 +170,7 @@ export function submitBotRoomMove(
     } };
     room.game.doMove(boardID, move, now);
     room.revision++;
-    if (match.chess.isCheckmate()) return { moved: true, end: {
+    if (match.chess.isCheckmate(room.game.getMoveRules())) return { moved: true, end: {
         winner: match.getTeam(color), reason: `Checkmate on board ${boardID + 1}.`,
     } };
     const repeated = room.game.checkThreefoldRepetition();

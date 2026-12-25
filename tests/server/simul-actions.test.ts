@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
-import { Color } from "../../shared/src/chess";
+import { Color, PieceType } from "../../shared/src/chess";
 import { Player } from "../../shared/src/player";
 import { Room, RoomStatus, Team } from "../../shared/src/room";
 import { setupHandlers } from "../../server/src/handlers";
@@ -164,6 +164,44 @@ test("a simul majority result does not end the round while boards remain", (t) =
         broadcasts.filter(({ name }) => name === "ended-room").length,
         1,
     );
+});
+
+test("simul checkmate uses normal chess rules and finishes only that board", (t) => {
+    const broadcasts: Event[] = [];
+    captureRoomBroadcasts(t, broadcasts);
+    const { room, exhibitor } = setupSimulRoom(2);
+    const socket = setupSocket(room, exhibitor, broadcasts);
+    const match = room.game.matches[0];
+    const color = match.getPlayer(Color.WHITE)?.id === exhibitor.id
+        ? Color.WHITE
+        : Color.BLACK;
+    const enemy = color === Color.WHITE ? Color.BLACK : Color.WHITE;
+    const chess = match.chess;
+    chess.board = Array.from({ length: 8 }, () => Array(8).fill(undefined));
+    chess.turn = color;
+    const homeRow = color === Color.WHITE ? 7 : 0;
+    const enemyHomeRow = enemy === Color.WHITE ? 7 : 0;
+    const pawnRow = enemyHomeRow === 0 ? 1 : 6;
+    chess.board[enemyHomeRow][7] = { type: PieceType.KING, color: enemy };
+    chess.board[pawnRow][5] = { type: PieceType.PAWN, color: enemy };
+    chess.board[pawnRow][6] = { type: PieceType.PAWN, color: enemy };
+    chess.board[pawnRow][7] = { type: PieceType.PAWN, color: enemy };
+    chess.board[homeRow][0] = { type: PieceType.KING, color };
+    const rookFrom = homeRow === 7 ? 6 : 1;
+    chess.board[rookFrom][0] = { type: PieceType.ROOK, color };
+    chess.whiteCastleShort = chess.whiteCastleLong = false;
+    chess.blackCastleShort = chess.blackCastleLong = false;
+
+    socket.trigger("move-board", 0, color, {
+        from: { loc: "board", row: rookFrom, col: 0 },
+        to: { loc: "board", row: enemyHomeRow, col: 0 },
+    });
+
+    assert.equal(match.result, Team.RED);
+    assert.match(match.resultReason ?? "", /Checkmate/);
+    assert.equal(room.game.matches[1].result, undefined);
+    assert.equal(room.status, RoomStatus.PLAYING);
+    assert.equal(broadcasts.some(({ name }) => name === "ended-room"), false);
 });
 
 test("the final simul result logs the round score after every board is complete", (t) => {

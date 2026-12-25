@@ -50,6 +50,50 @@ test("simul rooms use one board per active opponent and assign the exhibitor to 
     assert.equal(restored.game.config.exhibitorID, opponents[0].id);
 });
 
+test("simul starting colors alternate across boards and randomize each round", (t) => {
+    let roll = 0.25;
+    t.mock.method(Math, "random", () => roll);
+    const host = new Player("host", "Host");
+    const opponents = [
+        new Player("one", "One"),
+        new Player("two", "Two"),
+        new Player("three", "Three"),
+    ];
+    const room = new Room("RAND", host.id);
+    for (const player of [host, ...opponents]) room.addPlayer(player);
+    room.updateConfig({
+        simultaneousExhibition: true,
+        exhibitorID: host.id,
+    });
+
+    const expectAlternatingColors = (exhibitorColors: Color[]) => {
+        assert.equal(room.status, RoomStatus.PLAYING);
+        const colors = room.game.matches.map((match, index) => {
+            if (index > 0)
+                assert.notEqual(
+                    match.flipped,
+                    room.game.matches[index - 1].flipped,
+                );
+            return match.getTeam(Color.WHITE) === Team.RED
+                ? Color.WHITE
+                : Color.BLACK;
+        });
+        assert.deepEqual(colors, exhibitorColors);
+    };
+
+    assert.equal(room.tryStartRoom(1000), true);
+    expectAlternatingColors([Color.BLACK, Color.WHITE, Color.BLACK]);
+
+    room.endRoom(undefined, 2000);
+    roll = 0.75;
+    assert.equal(room.tryStartRoom(3000), true);
+    expectAlternatingColors([Color.WHITE, Color.BLACK, Color.WHITE]);
+
+    room.endRoom(undefined, 4000);
+    assert.equal(room.tryStartRoom(5000), true);
+    expectAlternatingColors([Color.WHITE, Color.BLACK, Color.WHITE]);
+});
+
 test("simul board count follows connected non-spectating opponents and restores regular count", () => {
     const host = new Player("host", "Host");
     const first = new Player("first", "First");
@@ -123,6 +167,42 @@ test("simul clocks use separate role times and share only enabled role clocks", 
     if (secondRedColor === Color.WHITE) second.whiteTime = -100_000;
     else second.blackTime = -100_000;
     assert.equal(room.game.checkTimeout()?.team, Team.RED);
+});
+
+test("simul timeout identifies only the board whose clock expired", () => {
+    const host = new Player("host", "Host");
+    const opponents = [
+        new Player("one", "One"),
+        new Player("two", "Two"),
+        new Player("three", "Three"),
+    ];
+    const room = new Room("TIME", host.id);
+    for (const player of [host, ...opponents]) room.addPlayer(player);
+    room.updateConfig({
+        simultaneousExhibition: true,
+        exhibitorID: host.id,
+    });
+    assert.equal(room.tryStartRoom(1000), true);
+
+    const matches = room.game.matches;
+    for (const [index, match] of matches.entries()) {
+        const redColor = match.getTeam(Color.WHITE) === Team.RED
+            ? Color.WHITE
+            : Color.BLACK;
+        if (redColor === Color.WHITE) match.whiteTime = index === 2 ? -1 : 60_000;
+        else match.blackTime = index === 2 ? -1 : 60_000;
+    }
+
+    const timeout = room.game.checkTimeout();
+    assert.equal(timeout?.team, Team.RED);
+    assert.equal(timeout?.player.id, host.id);
+    assert.equal(timeout?.boardID, 2);
+    assert.equal(room.finishSimulMatch(timeout!.boardID, Team.BLUE, 2000), false);
+    assert.equal(matches[2].result, Team.BLUE);
+    assert.equal(matches[0].result, undefined);
+    assert.equal(matches[1].result, undefined);
+    assert.equal(room.status, RoomStatus.PLAYING);
+    assert.equal(room.game.checkTimeout(), undefined);
 });
 
 test("simul board clocks wait until both players have moved", () => {

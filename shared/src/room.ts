@@ -384,7 +384,13 @@ export class Room {
         if (!exhibitor || opponents.length === 0 || opponents.length !== this.game.matches.length)
             return false;
 
+        // Alternate colors across boards as usual, but reroll which color the
+        // exhibitor gets on the first board at the start of every round.
+        const startFlipped = Math.random() < 0.5;
         for (const [index, match] of this.game.matches.entries()) {
+            match.flipped = startFlipped
+                ? index % 2 === 0
+                : index % 2 === 1;
             match.removePlayer(Color.WHITE);
             match.removePlayer(Color.BLACK);
             setMatchPlayerTeam(match, Team.RED, exhibitor, true);
@@ -879,6 +885,10 @@ export class Game {
                 "accolade",
             ),
             dropAggression: this.config.dropAggression,
+            ...(this.config.pocketShare === "disabled" ||
+                this.config.simultaneousExhibition
+                ? { pocketDrops: false }
+                : {}),
             turnless: taijitu,
         };
     }
@@ -972,42 +982,36 @@ export class Game {
         return total;
     }
 
-    checkTimeout(): { team: Team; player: Player } | undefined {
+    checkTimeout(): {
+        team: Team;
+        player: Player;
+        boardID: number;
+        matchIndex: number;
+    } | undefined {
         if (this.config.simultaneousExhibition) {
-            const teamTimes = [Team.RED, Team.BLUE].map((team) => {
+            const teamTimes = [Team.RED, Team.BLUE].flatMap((team) => {
                 const shared = team === Team.RED
                     ? this.config.exhibitorTimeShared
                     : this.config.participantTimeShared;
-                if (shared) {
-                    return {
-                        team,
-                        time: this.getTeamTime(team),
-                        player: this.getLowestTimePlayer(team),
-                    };
-                }
-
-                let time = Infinity;
-                let player: Player | undefined;
-                for (const match of this.matches) {
-                    if (match.result !== undefined) continue;
-                    const color = match.getTeam(Color.WHITE) === team
-                        ? Color.WHITE
-                        : Color.BLACK;
-                    const sideTime = color === Color.WHITE
-                        ? match.whiteTime
-                        : match.blackTime;
-                    if (sideTime < time) {
-                        time = sideTime;
-                        player = match.getPlayer(color);
-                    }
-                }
-                return { team, time, player };
+                const side = this.getLowestTimeSide(team);
+                if (!side) return [];
+                return [{
+                    team,
+                    time: shared ? this.getTeamTime(team) : side.time,
+                    player: side.player,
+                    boardID: side.boardID,
+                }];
             });
             const expired = teamTimes
                 .filter(({ time }) => time <= 0)
                 .sort((a, b) => a.time - b.time)[0];
-            return expired?.player
-                ? { team: expired.team, player: expired.player }
+            return expired
+                ? {
+                    team: expired.team,
+                    player: expired.player,
+                    boardID: expired.boardID,
+                    matchIndex: expired.boardID,
+                }
                 : undefined;
         }
 
@@ -1018,32 +1022,47 @@ export class Game {
             if (blueTime > 0 && redTime > 0) return;
 
             const team = blueTime <= redTime ? Team.BLUE : Team.RED;
-            const player = this.getLowestTimePlayer(team);
-            return player ? { team, player } : undefined;
+            const side = this.getLowestTimeSide(team);
+            return side
+                ? {
+                    team,
+                    player: side.player,
+                    boardID: side.boardID,
+                    matchIndex: side.boardID,
+                }
+                : undefined;
         }
 
         let minTime = Infinity;
         let minSide: Team | undefined;
         let minPlayer: Player | undefined;
+        let minBoardID: number | undefined;
 
-        for (const match of this.matches) {
+        for (const [boardID, match] of this.matches.entries()) {
             if (match.result !== undefined) continue;
             if (match.whiteTime < minTime) {
                 minTime = match.whiteTime;
                 minSide = match.getTeam(Color.WHITE);
                 minPlayer = match.whitePlayer;
+                minBoardID = boardID;
             }
 
             if (match.blackTime < minTime) {
                 minTime = match.blackTime;
                 minSide = match.getTeam(Color.BLACK);
                 minPlayer = match.blackPlayer;
+                minBoardID = boardID;
             }
         }
 
-        return minTime > 0 || !minSide || !minPlayer
+        return minTime > 0 || !minSide || !minPlayer || minBoardID === undefined
             ? undefined
-            : { team: minSide, player: minPlayer };
+            : {
+                team: minSide,
+                player: minPlayer,
+                boardID: minBoardID,
+                matchIndex: minBoardID,
+            };
     }
 
     checkKingAccumulation(): Team | undefined {
@@ -1083,11 +1102,15 @@ export class Game {
         return undefined;
     }
 
-    private getLowestTimePlayer(team: Team): Player | undefined {
+    private getLowestTimeSide(team: Team): {
+        time: number;
+        player: Player;
+        boardID: number;
+    } | undefined {
         let lowestTime = Infinity;
-        let lowestTimePlayer: Player | undefined;
+        let lowest: { time: number; player: Player; boardID: number } | undefined;
 
-        for (const match of this.matches) {
+        for (const [boardID, match] of this.matches.entries()) {
             if (match.result !== undefined) continue;
             const color =
                 (team === Team.BLUE) === match.flipped
@@ -1099,11 +1122,11 @@ export class Game {
 
             if (player && time < lowestTime) {
                 lowestTime = time;
-                lowestTimePlayer = player;
+                lowest = { time, player, boardID };
             }
         }
 
-        return lowestTimePlayer;
+        return lowest;
     }
 }
 

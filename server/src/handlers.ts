@@ -312,7 +312,7 @@ export function setupHandlers(socket: GameSocket): void {
             }
         } else if (
             !socket.room.game.getMoveRules().allowKingCapture &&
-            board.chess.isCheckmate()
+            board.chess.isCheckmate(socket.room.game.getMoveRules())
         ) {
             const winningTeam = board.getTeam(color);
             const winner = board.getPlayer(color);

@@ -58,9 +58,63 @@ function handleResign(): void {
     gs.game.send("resign-room");
 }
 
+function updateActionButtons(): void {
+    const actionRow = document.querySelector<HTMLElement>("#game-action-row");
+    if (!actionRow) return;
+    const showActions =
+        gs.room?.status === RoomStatus.PLAYING &&
+        !gs.room.game.config.simultaneousExhibition &&
+        isPlayerInGame();
+    actionRow.style.display = showActions ? "flex" : "none";
+}
+
+function updateSimulRoundScore(): void {
+    const scoreDisplay = document.querySelector<HTMLElement>("#simul-score");
+    if (!scoreDisplay) return;
+
+    const simul = gs.room.game.config.simultaneousExhibition;
+    scoreDisplay.hidden = !simul;
+    if (!simul) return;
+
+    const score = gs.room.getSimulRoundScore();
+    scoreDisplay.replaceChildren();
+
+    const scores = document.createElement("div");
+    scores.className = "simul-score-sides";
+    for (const [teamClass, points, side] of [
+        ["simul-score-exhibitor", score.exhibitor, "Master"],
+        ["simul-score-takers", score.takers, "Takers"],
+    ] as const) {
+        const box = document.createElement("div");
+        box.className = `simul-score-side ${teamClass}`;
+        const label = document.createElement("span");
+        label.className = "simul-score-label";
+        label.textContent = side;
+        const value = document.createElement("span");
+        value.className = "simul-score-value";
+        value.textContent = formatRoundPoints(points);
+        box.append(label, value);
+        box.setAttribute("aria-label", `${side}: ${formatRoundPoints(points)}`);
+        scores.append(box);
+    }
+    scoreDisplay.append(scores);
+}
+
+function formatRoundPoints(points: number): string {
+    return points % 1 === 0
+        ? points.toString()
+        : points.toFixed(1);
+}
+
 function isPlayerInGame(): boolean {
     // Check if current player is playing in any match
     for (const match of gs.room.game.matches) {
+        if (
+            gs.room.game.config.simultaneousExhibition &&
+            gs.room.status === RoomStatus.PLAYING &&
+            match.result !== undefined
+        )
+            continue;
         const whitePlayer = match.getPlayer(Color.WHITE);
         const blackPlayer = match.getPlayer(Color.BLACK);
 
@@ -249,15 +303,13 @@ function resetGameButtons(): void {
     ) as HTMLElement;
 
     lobbyActionRow.style.display = "flex";
-    const resignButton = document.querySelector(
-        "#resign-btn",
-    ) as HTMLButtonElement;
-
-    resignButton.style.display = "none";
+    const actionRow = document.querySelector<HTMLElement>("#game-action-row");
+    if (actionRow) actionRow.style.display = "none";
     updateStartButton();
 }
 
 export function updateUIPlayerList(): void {
+    updateSimulRoundScore();
     const playerList = document.querySelector("#player-list");
     if (playerList) {
         const previousPlayerTops = new Map(
@@ -292,9 +344,13 @@ export function updateUIPlayerList(): void {
 
             const isCurrentPlayer = id === gs.player.id;
 
-            const relationshipClass = isCurrentPlayer
-                ? "own"
-                : getPlayerRelationshipClass(id);
+            const relationshipClass = gs.room.game.config.simultaneousExhibition
+                ? id === (gs.room.game.config.exhibitorID ?? gs.room.hostID)
+                    ? "simul-master"
+                    : "simul-taker"
+                : isCurrentPlayer
+                  ? "own"
+                  : getPlayerRelationshipClass(id);
             playerDiv.className =
                 `player-item ${statusClasses.join(" ")} ${relationshipClass}`.trim();
             playerDiv.dataset.playerId = id;
@@ -326,6 +382,16 @@ export function updateUIPlayerList(): void {
                 hostBadge.className = "host-badge";
                 hostBadge.textContent = " (Host)";
                 nameDiv.append(hostBadge);
+            }
+            if (
+                gs.room.game.config.simultaneousExhibition &&
+                gs.room.game.config.exhibitorID !== gs.room.hostID &&
+                id === gs.room.game.config.exhibitorID
+            ) {
+                const masterBadge = document.createElement("span");
+                masterBadge.className = "host-badge";
+                masterBadge.textContent = " (Master)";
+                nameDiv.append(masterBadge);
             }
             if (isCurrentPlayer)
                 nameDiv.style.fontWeight = "var(--font-weight-bold)";
@@ -382,6 +448,7 @@ export function updateUIPlayerList(): void {
         }
     }
     updateStartButton();
+    updateActionButtons();
 }
 
 function comparePlayersByScore(
@@ -437,17 +504,8 @@ export function startSidebarGameUI(): void {
     const lobbyActionRow = document.querySelector(
         "#lobby-action-row",
     ) as HTMLElement;
-    const resignButton = document.querySelector(
-        "#resign-btn",
-    ) as HTMLButtonElement;
-
-    if (isPlayerInGame()) {
-        lobbyActionRow.style.display = "none";
-        resignButton.style.display = "block";
-    } else {
-        lobbyActionRow.style.display = "flex";
-        resignButton.style.display = "none";
-    }
+    lobbyActionRow.style.display = isPlayerInGame() ? "none" : "flex";
+    updateActionButtons();
     updateStartButton();
 }
 
@@ -455,12 +513,9 @@ export function endSidebarGameUI(): void {
     const lobbyActionRow = document.querySelector(
         "#lobby-action-row",
     ) as HTMLElement;
-    const resignButton = document.querySelector(
-        "#resign-btn",
-    ) as HTMLButtonElement;
-
     lobbyActionRow.style.display = "flex";
-    resignButton.style.display = "none";
+    const actionRow = document.querySelector<HTMLElement>("#game-action-row");
+    if (actionRow) actionRow.style.display = "none";
     updateStartButton();
     updateUIPlayerList();
     updateRoomSettingsUI();

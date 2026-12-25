@@ -1,0 +1,134 @@
+import assert from "node:assert/strict";
+import test, { type TestContext } from "node:test";
+import { Color } from "../../shared/src/chess";
+import { Player } from "../../shared/src/player";
+import { Room, RoomStatus, Team } from "../../shared/src/room";
+import { setupHandlers } from "../../server/src/handlers";
+import { type GameSocket, io } from "../../server/src/state";
+
+type Event = { name: string; args: unknown[] };
+
+function setupSimulRoom() {
+    const exhibitor = new Player("host", "Host");
+    const first = new Player("first", "First");
+    const second = new Player("second", "Second");
+    const room = new Room("SIMU", exhibitor.id);
+    for (const player of [exhibitor, first, second]) room.addPlayer(player);
+    room.updateConfig({
+        simultaneousExhibition: true,
+        exhibitorID: exhibitor.id,
+    });
+    assert.equal(room.tryStartRoom(1000), true);
+    return { room, exhibitor, first, second };
+}
+
+function setupSocket(room: Room, player: Player, broadcasts: Event[]) {
+    const handlers = new Map<string, (...args: any[]) => void>();
+    const received: Event[] = [];
+    const socket = {
+        id: player.id,
+        room,
+        player,
+        on: (name: string, handler: (...args: any[]) => void) =>
+            handlers.set(name, handler),
+        emit: (name: string, ...args: unknown[]) =>
+            received.push({ name, args }),
+        to: () => ({
+            emit: (name: string, ...args: unknown[]) =>
+                broadcasts.push({ name, args }),
+        }),
+        join: () => {},
+        leave: () => {},
+    };
+    setupHandlers(socket as unknown as GameSocket);
+    return {
+        received,
+        trigger: (name: string, ...args: unknown[]) => {
+            const handler = handlers.get(name);
+            assert.ok(handler, `Missing handler for ${name}`);
+            handler(...args);
+        },
+    };
+}
+
+function captureRoomBroadcasts(
+    t: TestContext,
+    broadcasts: Event[],
+): void {
+    t.mock.method(io, "to", () => ({
+        emit: (name: string, ...args: unknown[]) =>
+            broadcasts.push({ name, args }),
+    }));
+}
+
+test("simul resignation ends only the selected board", (t) => {
+    const broadcasts: Event[] = [];
+    captureRoomBroadcasts(t, broadcasts);
+    const { room, exhibitor, first } = setupSimulRoom();
+    const socket = setupSocket(room, exhibitor, broadcasts);
+
+    socket.trigger("resign-room");
+    assert.equal(room.status, RoomStatus.PLAYING);
+    assert.equal(room.game.matches[0].result, undefined);
+    assert.equal(room.game.matches[1].result, undefined);
+
+    socket.trigger("resign-simul-board", 0);
+
+    assert.equal(room.status, RoomStatus.PLAYING);
+    assert.equal(room.game.matches[0].result, Team.BLUE);
+    assert.equal(room.game.matches[1].result, undefined);
+    assert.equal(exhibitor.total, 1);
+    assert.equal(exhibitor.wins, 0);
+    assert.equal(first.total, 1);
+    assert.equal(first.wins, 1);
+    assert.equal(broadcasts.some(({ name }) => name === "ended-room"), false);
+});
+
+test("draw offers are board-scoped and require the other player to accept", (t) => {
+    const broadcasts: Event[] = [];
+    captureRoomBroadcasts(t, broadcasts);
+    const { room, exhibitor, first } = setupSimulRoom();
+    const exhibitorSocket = setupSocket(room, exhibitor, broadcasts);
+    const firstSocket = setupSocket(room, first, broadcasts);
+
+    exhibitorSocket.trigger("offer-simul-draw", 0);
+    assert.equal(room.game.matches[0].drawOfferBy, exhibitor.id);
+    assert.equal(room.game.matches[1].drawOfferBy, undefined);
+
+    exhibitorSocket.trigger("accept-simul-draw", 0);
+    assert.equal(room.game.matches[0].result, undefined);
+
+    firstSocket.trigger("accept-simul-draw", 0);
+    assert.equal(room.game.matches[0].result, "draw");
+    assert.equal(room.game.matches[0].drawOfferBy, undefined);
+    assert.equal(room.game.matches[1].result, undefined);
+    assert.equal(room.status, RoomStatus.PLAYING);
+    assert.equal(broadcasts.some(({ name }) => name === "ended-room"), false);
+});
+
+test("the final simul result logs the round score after every board is complete", (t) => {
+    const broadcasts: Event[] = [];
+    captureRoomBroadcasts(t, broadcasts);
+    const { room, exhibitor, first } = setupSimulRoom();
+    const exhibitorSocket = setupSocket(room, exhibitor, broadcasts);
+    const firstSocket = setupSocket(room, first, broadcasts);
+
+    exhibitorSocket.trigger("offer-simul-draw", 0);
+    firstSocket.trigger("accept-simul-draw", 0);
+    assert.equal(room.status, RoomStatus.PLAYING);
+
+    exhibitorSocket.trigger("resign-simul-board", 1);
+
+    assert.equal(room.status, RoomStatus.LOBBY);
+    assert.equal(room.hasFinishedGame, true);
+    assert.equal(room.game.matches[0].result, "draw");
+    assert.equal(room.game.matches[1].result, Team.BLUE);
+    assert.match(
+        room.chat.messages.at(-1)?.message ?? "",
+        /Simul round complete\. Host 0.5–1.5 Takers\./,
+    );
+    assert.equal(
+        broadcasts.filter(({ name }) => name === "ended-room").length,
+        1,
+    );
+});

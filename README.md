@@ -101,6 +101,7 @@ animation speed, and visual hints. Preferences are saved in the browser.
 | --- | --- |
 | `x` | Flip board orientation. |
 | `g` | Toggle the board grid layout. |
+| `Tab` | Toggle fullscreen. |
 | `←` / `a` | Navigate to the previous board. |
 | `→` / `d` | Navigate to the next board. |
 

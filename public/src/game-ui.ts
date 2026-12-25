@@ -58,7 +58,12 @@ export function initGameControls(): void {
         if (document.querySelector<HTMLElement>("#game")?.inert) return;
         const keyEvent = event as KeyboardEvent;
         const target = keyEvent.target as HTMLElement;
-        if (target.tagName === "INPUT" || target.tagName === "TEXTAREA") return;
+        if (
+            target.tagName === "INPUT" ||
+            target.tagName === "TEXTAREA" ||
+            target.tagName === "SELECT" ||
+            target.isContentEditable
+        ) return;
 
         if (keyEvent.key === "x") {
             toggleVisualFlipped();
@@ -113,7 +118,15 @@ export function rebuildRoomBoardElements(): void {
     resetBoardNavigation();
     for (const container of boardsArea.querySelectorAll(".game-container"))
         container.remove();
-    const matches = Array.from(boardsArea.querySelectorAll(".match-container"));
+    let matches = Array.from(boardsArea.querySelectorAll<HTMLElement>(".match-container"));
+    const simulMode = String(Boolean(gs.room.game.config.simultaneousExhibition));
+    if (matches.some((match) =>
+        match.dataset.simulMode !== simulMode ||
+        (simulMode === "true" && match.dataset.simulPanelVersion !== "4")
+    )) {
+        for (const match of matches) match.remove();
+        matches = [];
+    }
     for (let index = gs.room.game.matches.length; index < matches.length; index++)
         matches[index].remove();
     for (let index = matches.length; index < gs.room.game.matches.length; index++)
@@ -156,8 +169,7 @@ function setGridMode(enabled: boolean, forceLayout = false): void {
 
     gameArea.classList.toggle("grid-mode", gridMode);
     gridToggleButton.setAttribute("aria-pressed", String(gridMode));
-    for (const match of layoutMatches) boardLayoutAnimations.get(match)?.cancel();
-    gameArea.style.gridTemplateColumns = "";
+    cancelBoardLayoutAnimations();
     updateBoardLayout();
 }
 
@@ -165,8 +177,15 @@ function initBoardLayoutObserver(): void {
     const gameArea = document.querySelector("#game-area") as HTMLDivElement;
 
     boardLayoutObserver?.disconnect();
-    boardLayoutObserver = new ResizeObserver(() => updateBoardLayout());
-    boardLayoutObserver.observe(gameArea);
+    boardLayoutObserver = new ResizeObserver(() => {
+        cancelBoardLayoutAnimations();
+        updateBoardLayout();
+    });
+    boardLayoutObserver.observe(gameArea, { box: "border-box" });
+}
+
+function cancelBoardLayoutAnimations(): void {
+    for (const match of layoutMatches) boardLayoutAnimations.get(match)?.cancel();
 }
 
 function readPixelValue(value: string): number {
@@ -174,9 +193,14 @@ function readPixelValue(value: string): number {
     return Number.isFinite(pixels) ? pixels : 0;
 }
 
-function setBoardSize(board: HTMLElement, width: number): void {
-    board.style.width = `${width}px`;
-    board.style.height = `${width / matchRatio}px`;
+function setBoardSize(
+    board: HTMLElement,
+    width: number,
+    boardRatio = matchRatio,
+    matchWidthRatio = 1,
+): void {
+    board.style.width = `${width / matchWidthRatio}px`;
+    board.style.height = `${width / boardRatio}px`;
     board.style.setProperty("--board-size", `${width}px`);
     board.style.setProperty("--square-size", `${width / 8}px`);
 }
@@ -202,38 +226,59 @@ export function updateBoardLayout(): void {
     const playing = status === RoomStatus.PLAYING;
     const finished = gs.room?.hasFinishedGame;
     const useDualBoardUI = boardCount === 2;
+    const simultaneousExhibition = Boolean(
+        gs.room?.game.config.simultaneousExhibition,
+    );
 
     const style = getComputedStyle(gameArea);
     const paddingLeft = readPixelValue(style.paddingLeft);
     const paddingRight = readPixelValue(style.paddingRight);
-    const availableWidth = gameArea.clientWidth - paddingLeft - paddingRight;
+    const paddingTop = readPixelValue(style.paddingTop);
+    const paddingBottom = readPixelValue(style.paddingBottom);
+    const borderLeft = readPixelValue(style.borderLeftWidth);
+    const borderRight = readPixelValue(style.borderRightWidth);
+    const borderTop = readPixelValue(style.borderTopWidth);
+    const borderBottom = readPixelValue(style.borderBottomWidth);
+    const areaBounds = gameArea.getBoundingClientRect();
+    const availableWidth =
+        areaBounds.width - paddingLeft - paddingRight - borderLeft - borderRight;
     const availableHeight =
-        gameArea.clientHeight -
-        readPixelValue(style.paddingTop) -
-        readPixelValue(style.paddingBottom);
+        areaBounds.height - paddingTop - paddingBottom - borderTop - borderBottom;
     const columnGap = readPixelValue(style.columnGap);
     const rowGap = readPixelValue(style.rowGap);
     const plaqueHeightBoardRatio = readPixelValue(
         style.getPropertyValue("--plaque-height-board-ratio"),
     );
+    const pocketHeightBoardRatio = readPixelValue(
+        style.getPropertyValue("--pocket-height-board-ratio"),
+    ) || 1;
 
-    // The match itself is 8 squares wide by 10 high. The two
-    // externally positioned player plaques are also part of its visual height.
-    const visualRatio = 8 / (10 + plaqueHeightBoardRatio * 16);
+    // Include both pocket rows and any external player plaques in the fit.
+    const matchWidthRatio = simultaneousExhibition ? 8 / 10 : 1;
+    const boardRatio = simultaneousExhibition
+        ? 1
+        : 8 / (8 + pocketHeightBoardRatio * 2);
+    const visualRatio = simultaneousExhibition
+        ? 1
+        : 8 / (8 + pocketHeightBoardRatio * 2 + plaqueHeightBoardRatio * 16);
 
     let columnCount = boardCount;
+    let rowCount = 1;
     let gridWidth = 0;
     if (gridMode && !useDualBoardUI) {
         columnCount = 1;
-        for (let columns = 1; columns <= boardCount; columns++) {
-            const rows = Math.ceil(boardCount / columns);
+        rowCount = boardCount;
+        for (let rows = 1; rows <= boardCount; rows++) {
+            const columns = Math.ceil(boardCount / rows);
             const width = Math.min(
-                (availableWidth - columnGap * (columns - 1)) / columns,
+                ((availableWidth - columnGap * (columns - 1)) * matchWidthRatio) /
+                    columns,
                 ((availableHeight - rowGap * (rows - 1)) * visualRatio) / rows,
             );
             if (width > gridWidth) {
                 gridWidth = width;
                 columnCount = columns;
+                rowCount = rows;
             }
         }
     }
@@ -259,22 +304,65 @@ export function updateBoardLayout(): void {
         ? layoutMatches.map((match) => match.getBoundingClientRect())
         : [];
     if (layoutChanged)
-        for (const match of layoutMatches) boardLayoutAnimations.get(match)?.cancel();
+    cancelBoardLayoutAnimations();
 
     layoutMatches = matches;
     layoutRoomStatus = status;
     setBoardNavigationLayout(layoutMatches, layoutRoomStatus);
     gameArea.classList.toggle("dual-board-ui", useDualBoardUI);
     for (const [index, match] of matches.entries()) match.style.order = String(index);
-    gameArea.style.gridTemplateColumns = gridMode
-        ? `repeat(${columnCount}, max-content)`
-        : "";
+
+    if (gridMode) {
+        if (useDualBoardUI) {
+            columnCount = 2;
+            rowCount = 1;
+        }
+        gameArea.style.gridTemplateColumns = `repeat(${columnCount}, max-content)`;
+        gameArea.style.gridTemplateRows = `repeat(${rowCount}, max-content)`;
+        let boardIndex = 0;
+        for (let row = 0; row < rowCount; row++) {
+            const boardsInRow = Math.floor(boardCount / rowCount) +
+                (row < boardCount % rowCount ? 1 : 0);
+            const rowStart = boardIndex;
+            for (let column = 0; column < boardsInRow; column++) {
+                const match = matches[boardIndex++];
+                if (!match) continue;
+                match.style.gridRow = String(row + 1);
+                match.style.gridColumn = String(column + 1);
+            }
+            // Distribute boards as evenly as possible across rows and center
+            // the shorter rows within the widest row.
+            const offset = Math.floor((columnCount - boardsInRow) / 2);
+            for (let index = rowStart; index < boardIndex; index++) {
+                const match = matches[index];
+                if (match) match.style.gridColumn = String(offset + index - rowStart + 1);
+            }
+        }
+    } else {
+        gameArea.style.gridTemplateColumns = "";
+        gameArea.style.gridTemplateRows = "";
+        for (const match of matches) {
+            match.style.gridRow = "";
+            match.style.gridColumn = "";
+        }
+    }
 
     if (!gridMode) {
-        const width = Math.max(0, Math.min(availableWidth, availableHeight * visualRatio));
-        for (const match of matches) setBoardSize(match, width);
-        refreshBoardNavigationLayout(matches, width, columnGap, paddingLeft, paddingRight,
-            gridMode, getTotalBoards());
+        const width = Math.max(
+            0,
+            Math.min(availableWidth * matchWidthRatio, availableHeight * visualRatio),
+        );
+        for (const match of matches)
+            setBoardSize(match, width, boardRatio, matchWidthRatio);
+        refreshBoardNavigationLayout(
+            matches,
+            width / matchWidthRatio,
+            columnGap,
+            paddingLeft,
+            paddingRight,
+            gridMode,
+            getTotalBoards(),
+        );
         if (shouldFocus) focusInitialBoards(controlledBoardIDs, startingPlay, gridMode);
         if (!hasBoardGalleryScroll()) animateBoardLayout(matches, previousBounds);
         return;
@@ -290,15 +378,22 @@ export function updateBoardLayout(): void {
         const normalWidth = Math.max(
             0,
             Math.min(
-                (availableWidth - columnGap) / (1 + secondaryScale),
+                ((availableWidth - columnGap) * matchWidthRatio) /
+                    (1 + secondaryScale),
                 availableHeight * visualRatio,
             ),
         );
 
-        setBoardSize(matches[0], normalWidth);
-        setBoardSize(matches[1], normalWidth * secondaryScale);
+        setBoardSize(matches[0], normalWidth, boardRatio, matchWidthRatio);
+        setBoardSize(
+            matches[1],
+            normalWidth * secondaryScale,
+            boardRatio,
+            matchWidthRatio,
+        );
     } else {
-        for (const match of matches) setBoardSize(match, gridWidth);
+        for (const match of matches)
+            setBoardSize(match, gridWidth, boardRatio, matchWidthRatio);
     }
 
     if (startingPlay) clearInitialGroupSnapPoint();

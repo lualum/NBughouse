@@ -32,6 +32,8 @@ export enum Team {
     BLUE = "blue",
 }
 
+export type MatchResult = Team | "draw";
+
 export interface SerializedMatch {
     chess: SerializedChess;
     whitePlayer: Player | undefined;
@@ -43,6 +45,9 @@ export interface SerializedMatch {
     queued: { moves: Move[]; color: Color };
     lastMoveTime: number | undefined;
     flipped: boolean;
+    result?: MatchResult;
+    resultReason?: string;
+    drawOfferBy?: string;
 }
 
 export interface SerializedGame {
@@ -249,10 +254,72 @@ export class Room {
             match.blackTime = this.getStartingTime(match, Color.BLACK);
             match.lastMoveTime = currentTime;
             match.queued = { moves: [], color: Color.WHITE };
+            match.result = undefined;
+            match.resultReason = undefined;
+            match.drawOfferBy = undefined;
             resetMatchChess(match, this.game.config.initialBoard);
         }
 
         return true;
+    }
+
+    finishSimulMatch(
+        boardID: number,
+        winner: Team | undefined,
+        finishedAt: number,
+        reason?: string,
+    ): boolean {
+        if (
+            !this.game.config.simultaneousExhibition ||
+            this.status !== RoomStatus.PLAYING
+        )
+            return false;
+
+        const match = this.game.matches[boardID];
+        if (!match || match.result !== undefined) return false;
+
+        match.updateTime(finishedAt);
+        match.lastMoveTime = undefined;
+        match.queued = { moves: [], color: Color.WHITE };
+        match.drawOfferBy = undefined;
+        match.result = winner ?? "draw";
+        match.resultReason = reason;
+
+        for (const team of [Team.RED, Team.BLUE]) {
+            const player = match.getPlayerTeam(team);
+            if (!player) continue;
+            player.total++;
+            if (winner === team) player.wins++;
+        }
+
+        return this.game.matches.every((game) => game.result !== undefined);
+    }
+
+    getSimulRoundScore(): {
+        exhibitor: number;
+        takers: number;
+        completed: number;
+        total: number;
+    } {
+        let exhibitor = 0;
+        let takers = 0;
+        let completed = 0;
+        for (const match of this.game.matches) {
+            if (match.result === undefined) continue;
+            completed++;
+            if (match.result === Team.RED) exhibitor++;
+            else if (match.result === Team.BLUE) takers++;
+            else {
+                exhibitor += 0.5;
+                takers += 0.5;
+            }
+        }
+        return {
+            exhibitor,
+            takers,
+            completed,
+            total: this.game.matches.length,
+        };
     }
 
     private connectedPlayers(): Player[] {
@@ -328,6 +395,13 @@ export class Room {
         this.status = RoomStatus.LOBBY;
         this.hasFinishedGame = true;
         this.startedAt = undefined;
+
+        for (const match of this.game.matches) {
+            if (match.result === undefined) {
+                match.result = winner ?? "draw";
+                match.resultReason = reason;
+            }
+        }
 
         if (winner) {
             const playersOnTeam = [];
@@ -878,6 +952,7 @@ export class Game {
         let total = 0;
 
         for (const match of this.matches) {
+            if (match.result !== undefined) continue;
             const color =
                 (team === Team.BLUE) === match.flipped
                     ? Color.WHITE
@@ -905,6 +980,7 @@ export class Game {
                 let time = Infinity;
                 let player: Player | undefined;
                 for (const match of this.matches) {
+                    if (match.result !== undefined) continue;
                     const color = match.getTeam(Color.WHITE) === team
                         ? Color.WHITE
                         : Color.BLACK;
@@ -942,6 +1018,7 @@ export class Game {
         let minPlayer: Player | undefined;
 
         for (const match of this.matches) {
+            if (match.result !== undefined) continue;
             if (match.whiteTime < minTime) {
                 minTime = match.whiteTime;
                 minSide = match.getTeam(Color.WHITE);
@@ -1002,6 +1079,7 @@ export class Game {
         let lowestTimePlayer: Player | undefined;
 
         for (const match of this.matches) {
+            if (match.result !== undefined) continue;
             const color =
                 (team === Team.BLUE) === match.flipped
                     ? Color.WHITE
@@ -1266,6 +1344,9 @@ export class Match {
     queued: { moves: Move[]; color: Color };
     lastMoveTime: number | undefined;
     flipped: boolean; // normal has bottom as white
+    result: MatchResult | undefined;
+    resultReason: string | undefined;
+    drawOfferBy: string | undefined;
 
     constructor(time: number = 0, flipped: boolean = false) {
         this.chess = new Chess();
@@ -1276,6 +1357,9 @@ export class Match {
         this.queued = { moves: [], color: Color.WHITE };
         this.lastMoveTime = Date.now();
         this.flipped = flipped;
+        this.result = undefined;
+        this.resultReason = undefined;
+        this.drawOfferBy = undefined;
     }
 
     serialize(): SerializedMatch {
@@ -1290,6 +1374,9 @@ export class Match {
             queued: this.queued,
             lastMoveTime: this.lastMoveTime,
             flipped: this.flipped,
+            result: this.result,
+            resultReason: this.resultReason,
+            drawOfferBy: this.drawOfferBy,
         };
     }
 
@@ -1305,6 +1392,9 @@ export class Match {
         match.queued = data.queued;
         match.lastMoveTime = data.lastMoveTime;
         match.flipped = data.flipped;
+        match.result = data.result;
+        match.resultReason = data.resultReason;
+        match.drawOfferBy = data.drawOfferBy;
         return match;
     }
 

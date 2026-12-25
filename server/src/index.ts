@@ -1,5 +1,5 @@
 import express from "express";
-import { setupHandlers } from "./handlers";
+import { finishSimulBoard, setupHandlers } from "./handlers";
 import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
@@ -183,6 +183,27 @@ setInterval(() => {
             room.game.updateTime(currentTime);
             const timeout = room.game.checkTimeout();
             if (timeout) {
+                if (room.game.config.simultaneousExhibition) {
+                    const boardID = room.game.matches.findIndex(
+                        (match) =>
+                            match.result === undefined &&
+                            [match.whitePlayer, match.blackPlayer].some(
+                                (player) => player?.id === timeout.player.id,
+                            ),
+                    );
+                    if (boardID >= 0) {
+                        const winningTeam =
+                            timeout.team === Team.BLUE ? Team.RED : Team.BLUE;
+                        finishSimulBoard(
+                            room,
+                            boardID,
+                            winningTeam,
+                            `${getPlayerDisplayName(timeout.player)} timed out on board ${boardID + 1}.`,
+                            currentTime,
+                        );
+                    }
+                    continue;
+                }
                 const winningTeam =
                     timeout.team === Team.BLUE ? Team.RED : Team.BLUE;
                 const reason = `${getPlayerDisplayName(timeout.player)} timed out.`;

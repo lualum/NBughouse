@@ -115,6 +115,22 @@ function createPocketRowElements(
     const row = document.createElement("div");
     row.className = `pocket-row pocket-row-${side}`;
 
+    const { info, name } = createPlayerSlotElements(boardID, side);
+
+    const pocket = createPocketElement(boardID, side);
+    const pocketArea = document.createElement("div");
+    pocketArea.className = "pocket-area";
+
+    pocketArea.append(pocket);
+    row.append(pocketArea, info, name);
+
+    return row;
+}
+
+function createPlayerSlotElements(
+    boardID: number,
+    side: "top" | "bottom",
+): { info: HTMLDivElement; name: HTMLDivElement } {
     const info = document.createElement("div");
     info.className = "player-info";
     info.id = `${side}-info-${boardID}`;
@@ -122,29 +138,19 @@ function createPocketRowElements(
 
     const timeDifference = document.createElement("div");
     timeDifference.className = "player-time-difference";
-
     const time = document.createElement("div");
     time.className = "player-time-display";
     time.append(createClockValue());
-
-    info.append(timeDifference);
-    info.append(time);
-
-    const pocket = createPocketElement(boardID, side);
-    const pocketArea = document.createElement("div");
-    pocketArea.className = "pocket-area";
+    info.append(timeDifference, time);
 
     const name = document.createElement("div");
     name.className = "player-name-plaque";
     name.id = `${side}-name-${boardID}`;
     name.hidden = true;
-
     const badges = document.createElement("span");
     badges.className = "player-plaque-badges";
-
     const nameText = document.createElement("span");
     nameText.className = "player-plaque-name";
-
     const lock = createIcon("lock");
     lock.classList.add("player-plaque-badge");
     lock.removeAttribute("aria-hidden");
@@ -152,11 +158,88 @@ function createPocketRowElements(
     lock.setAttribute("aria-label", "Locked seat");
     lock.hidden = true;
     name.append(badges, nameText, lock);
+    return { info, name };
+}
 
-    pocketArea.append(pocket);
-    row.append(pocketArea, info, name);
+function createSimulPlayerElements(
+    boardID: number,
+    side: "top" | "bottom",
+): [HTMLDivElement, HTMLDivElement] {
+    const clock = document.createElement("div");
+    clock.className = "player-time-display simul-clock";
+    clock.id = `${side}-simul-clock-${boardID}`;
+    clock.append(createClockValue());
 
-    return row;
+    const name = document.createElement("div");
+    name.className = "player-name-plaque simul-player-name";
+    name.id = `${side}-simul-name-${boardID}`;
+    name.hidden = true;
+    const nameText = document.createElement("span");
+    nameText.className = "player-plaque-name";
+    name.append(nameText);
+
+    return side === "top" ? [name, clock] : [clock, name];
+}
+
+function createSimulActions(boardID: number): HTMLDivElement {
+    const actions = document.createElement("div");
+    actions.className = "simul-board-actions";
+
+    const resignButton = document.createElement("button");
+    resignButton.className = "simul-board-resign-btn";
+    resignButton.type = "button";
+    resignButton.setAttribute("aria-label", `Resign from board ${boardID + 1}`);
+    resignButton.title = `Resign from board ${boardID + 1}`;
+    resignButton.append(createIcon("flag-triangle-left"));
+    resignButton.addEventListener("click", () =>
+        gs.game.send("resign-simul-board", boardID),
+    );
+
+    const drawButton = document.createElement("button");
+    drawButton.className = "simul-board-draw-btn";
+    drawButton.type = "button";
+    drawButton.setAttribute("aria-label", `Offer draw on board ${boardID + 1}`);
+    drawButton.title = `Offer draw on board ${boardID + 1}`;
+    const drawSymbol = document.createElement("span");
+    drawSymbol.className = "simul-draw-symbol";
+    drawSymbol.textContent = "½";
+    drawSymbol.setAttribute("aria-hidden", "true");
+    drawButton.append(drawSymbol);
+    drawButton.addEventListener("click", () => {
+        const match = gs.room.game.matches[boardID];
+        if (match.drawOfferBy && match.drawOfferBy !== gs.player.id)
+            gs.game.send("accept-simul-draw", boardID);
+        else if (!match.drawOfferBy)
+            gs.game.send("offer-simul-draw", boardID);
+    });
+
+    actions.append(resignButton, drawButton);
+    return actions;
+}
+
+function createSimulBoardPanel(boardID: number): HTMLDivElement {
+    const panel = document.createElement("div");
+    panel.className = "simul-board-panel";
+    panel.append(
+        ...createSimulPlayerElements(boardID, "top"),
+        createSimulActions(boardID),
+        ...createSimulPlayerElements(boardID, "bottom"),
+    );
+    return panel;
+}
+
+function ensureSimulBoardPanel(boardID: number): void {
+    if (!gs.room.game.config.simultaneousExhibition) return;
+    const boardContainer = Array.from(
+        document.querySelectorAll<HTMLElement>("#game-area .match-container"),
+    ).find((container) => Number(container.dataset.boardID) === boardID);
+    if (!boardContainer || boardContainer.dataset.simulPanelVersion === "4") return;
+
+    boardContainer.classList.add("simul-match-container");
+    boardContainer.querySelector(".simul-board-panel")?.remove();
+    boardContainer.append(createSimulBoardPanel(boardID));
+    boardContainer.dataset.simulMode = "true";
+    boardContainer.dataset.simulPanelVersion = "4";
 }
 
 function createClockValue(): HTMLSpanElement {
@@ -174,20 +257,28 @@ export function createMatchElements(boardID: number): void {
     boardContainer.className = "match-container";
     boardContainer.dataset.boardID = boardID.toString();
 
-    const topRow = createPocketRowElements(boardID, "top");
-    boardContainer.append(topRow);
+    const simul = gs.room.game.config.simultaneousExhibition;
+    boardContainer.dataset.simulMode = String(simul);
+    if (simul) {
+        boardContainer.dataset.simulPanelVersion = "4";
+        boardContainer.classList.add("simul-match-container");
+        boardContainer.append(
+            createBoardElement(boardID),
+            createSimulBoardPanel(boardID),
+        );
+    } else {
+        boardContainer.append(createPocketRowElements(boardID, "top"));
+        boardContainer.append(createBoardElement(boardID));
+        boardContainer.append(createPocketRowElements(boardID, "bottom"));
+    }
 
-    const board = createBoardElement(boardID);
-    boardContainer.append(board);
-
-    const bottomRow = createPocketRowElements(boardID, "bottom");
-    boardContainer.append(bottomRow);
-
-    for (const side of ["top", "bottom"] as const) {
-        const dropZone = document.createElement("div");
-        dropZone.className = `player-seat-drop-zone player-seat-drop-zone-${side}`;
-        dropZone.setAttribute("aria-hidden", "true");
-        boardContainer.append(dropZone);
+    if (!simul) {
+        for (const side of ["top", "bottom"] as const) {
+            const dropZone = document.createElement("div");
+            dropZone.className = `player-seat-drop-zone player-seat-drop-zone-${side}`;
+            dropZone.setAttribute("aria-hidden", "true");
+            boardContainer.append(dropZone);
+        }
     }
 
     boardsArea.append(boardContainer);
@@ -200,13 +291,111 @@ export function updateUIAllPlayers(): void {
 }
 
 export function updateUIPlayers(boardID: number): void {
+    ensureSimulBoardPanel(boardID);
     const matchInstance = getMatchInstance(boardID);
     const isFlipped = getBoardFlipState(boardID);
     const { topPlayer, bottomPlayer, topColor, bottomColor } =
         getPlayerPositions(matchInstance, isFlipped);
 
-    updateUIPlayerSlot(boardID, "top", topPlayer, topColor);
-    updateUIPlayerSlot(boardID, "bottom", bottomPlayer, bottomColor);
+    if (gs.room.game.config.simultaneousExhibition) {
+        updateSimulPlayerName(
+            boardID,
+            "top",
+            topPlayer ?? getSimulLobbyPlayer(boardID, topColor),
+        );
+        updateSimulPlayerName(
+            boardID,
+            "bottom",
+            bottomPlayer ?? getSimulLobbyPlayer(boardID, bottomColor),
+        );
+    } else {
+        updateUIPlayerSlot(boardID, "top", topPlayer, topColor);
+        updateUIPlayerSlot(boardID, "bottom", bottomPlayer, bottomColor);
+    }
+
+    const boardContainer = Array.from(
+        document.querySelectorAll<HTMLElement>("#game-area .match-container"),
+    ).find((container) => Number(container.dataset.boardID) === boardID);
+    const actions = boardContainer?.querySelector<HTMLElement>(
+        ".simul-board-actions",
+    );
+    if (!actions) return;
+    const isSimulPlayer = [Color.WHITE, Color.BLACK].some(
+        (color) => matchInstance.getPlayer(color)?.id === gs.player.id,
+    ) || [Color.WHITE, Color.BLACK].some(
+        (color) => getSimulLobbyPlayer(boardID, color)?.id === gs.player.id,
+    );
+    const canAct = gs.room.status === RoomStatus.PLAYING &&
+        matchInstance.result === undefined;
+    const canControlBoard = canAct && isSimulPlayer;
+    const notOwnSuffix = isSimulPlayer ? "" : " (not your board)";
+    actions.hidden = false;
+    actions.classList.toggle("not-own-board", !isSimulPlayer);
+
+    const resignButton = actions.querySelector<HTMLButtonElement>(
+        ".simul-board-resign-btn",
+    );
+    if (resignButton) {
+        resignButton.disabled = !canControlBoard;
+        const label = `Resign from board ${boardID + 1}${notOwnSuffix}`;
+        resignButton.setAttribute("aria-label", label);
+        resignButton.title = label;
+    }
+
+    const drawButton = actions.querySelector<HTMLButtonElement>(
+        ".simul-board-draw-btn",
+    );
+    if (drawButton) {
+        const offeredByOther = Boolean(
+            matchInstance.drawOfferBy && matchInstance.drawOfferBy !== gs.player.id,
+        );
+        drawButton.disabled = !canControlBoard || Boolean(
+            matchInstance.drawOfferBy && !offeredByOther,
+        );
+        drawButton.classList.toggle(
+            "draw-offered",
+            Boolean(matchInstance.drawOfferBy),
+        );
+        const label = offeredByOther ? "Accept draw" : "Offer draw";
+        const description = `${label} on board ${boardID + 1}${notOwnSuffix}`;
+        drawButton.setAttribute("aria-label", description);
+        drawButton.title = description;
+    }
+}
+
+function getSimulLobbyPlayer(boardID: number, color: Color): Player | undefined {
+    if (
+        !gs.room.game.config.simultaneousExhibition ||
+        gs.room.status !== RoomStatus.LOBBY
+    )
+        return undefined;
+
+    const exhibitorID = gs.room.game.config.exhibitorID ?? gs.room.hostID;
+    const exhibitor = exhibitorID ? gs.room.players.get(exhibitorID) : undefined;
+    if (gs.room.game.matches[boardID]?.getTeam(color) === Team.RED)
+        return exhibitor;
+
+    return [...gs.room.players.values()].filter(
+        (player) =>
+            player.id !== exhibitorID &&
+            !player.isBot &&
+            player.status === PlayerStatus.CONNECTED,
+    )[boardID];
+}
+
+function updateSimulPlayerName(
+    boardID: number,
+    side: "top" | "bottom",
+    player: Player | undefined,
+): void {
+    const name = document.querySelector<HTMLElement>(
+        `#${side}-simul-name-${boardID}`,
+    );
+    if (!name) return;
+    name.hidden = !player;
+    const nameText = name.querySelector<HTMLElement>(".player-plaque-name");
+    if (nameText)
+        nameText.textContent = player ? getPlayerDisplayName(player) : "";
 }
 
 function getPlayerPositions(matchInstance: Match, isFlipped: boolean) {
@@ -348,19 +537,22 @@ function updatePlayerName(
 // UI Update Functions - Time
 export function updateUITime(): void {
     for (let index = 0; index < gs.room.game.matches.length; index++) {
+        ensureSimulBoardPanel(index);
         const matchInstance = getMatchInstance(index);
 
         const isFlipped = getBoardFlipState(index);
         const whiteTime = getDisplayedTime(matchInstance, Color.WHITE);
         const blackTime = getDisplayedTime(matchInstance, Color.BLACK);
+        const simul = gs.room.game.config.simultaneousExhibition;
 
-        updateTimeDisplay(
+        const updateClock = simul ? updateSimulClock : updateTimeDisplay;
+        updateClock(
             index,
             "top",
             isFlipped ? whiteTime : blackTime,
             isFlipped ? Color.WHITE : Color.BLACK,
         );
-        updateTimeDisplay(
+        updateClock(
             index,
             "bottom",
             isFlipped ? blackTime : whiteTime,
@@ -390,17 +582,19 @@ function updateTimeDisplay(
     time: number,
     color: Color,
 ): void {
-    const playerInfo = document.querySelector(
+    const playerInfo = document.querySelector<HTMLElement>(
         `#${position}-info-${boardID}`,
-    ) as HTMLElement;
+    );
+    if (!playerInfo) return;
 
-    const timeDisplay = playerInfo.querySelector(
+    const timeDisplay = playerInfo.querySelector<HTMLElement>(
         ".player-time-display",
-    ) as HTMLElement;
-    const timeValue = timeDisplay.querySelector(".clock-value") as HTMLElement;
-    const timeDifference = playerInfo.querySelector(
+    );
+    const timeValue = timeDisplay?.querySelector<HTMLElement>(".clock-value");
+    const timeDifference = playerInfo.querySelector<HTMLElement>(
         ".player-time-difference",
-    ) as HTMLElement;
+    );
+    if (!timeDisplay || !timeValue || !timeDifference) return;
     const clocksEnabled = areClientClocksEnabled();
 
     timeDisplay.hidden = !clocksEnabled;
@@ -418,16 +612,54 @@ function updateTimeDisplay(
         return;
     }
 
-    timeValue.textContent = formatTime(time);
     timeDifference.textContent = formatTeamTimeDifference(boardID, color, time);
-    timeDisplay.classList.toggle("white-clock", color === Color.WHITE);
-    timeDisplay.classList.toggle("black-clock", color === Color.BLACK);
-
     const playing =
         gs.room.status === RoomStatus.PLAYING &&
         color === getMatchInstance(boardID).chess.turn;
-    timeDisplay.classList.toggle("active-clock", playing);
+    updateClockDisplay(timeDisplay, timeValue, time, color, playing);
     playerInfo.classList.toggle("active-player", playing);
+}
+
+function updateSimulClock(
+    boardID: number,
+    side: "top" | "bottom",
+    time: number,
+    color: Color,
+): void {
+    const clock = document.querySelector<HTMLElement>(
+        `#${side}-simul-clock-${boardID}`,
+    );
+    const value = clock?.querySelector<HTMLElement>(".clock-value");
+    if (!clock || !value) return;
+
+    const clocksEnabled = areClientClocksEnabled();
+    clock.hidden = !clocksEnabled;
+    if (!clocksEnabled) {
+        value.textContent = "";
+        clock.classList.remove("white-clock", "black-clock", "active-clock");
+        return;
+    }
+
+    updateClockDisplay(
+        clock,
+        value,
+        time,
+        color,
+        color === getMatchInstance(boardID).chess.turn,
+    );
+}
+
+function updateClockDisplay(
+    clock: HTMLElement,
+    value: HTMLElement,
+    time: number,
+    color: Color,
+    playing: boolean,
+): void {
+    value.textContent = formatTime(time);
+    clock.classList.toggle("white-clock", color === Color.WHITE);
+    clock.classList.toggle("black-clock", color === Color.BLACK);
+    clock.classList.toggle("active-clock", playing);
 }
 
 function formatTeamTimeDifference(

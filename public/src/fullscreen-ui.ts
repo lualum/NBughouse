@@ -1,20 +1,27 @@
 export function initFullscreenControls(): void {
-    document.addEventListener("keydown", (event: KeyboardEvent) => {
-        if (!isFullscreenShortcut(event)) {
-            return;
-        }
+    document.addEventListener(
+        "keydown",
+        (event: KeyboardEvent) => {
+            if (!isFullscreenShortcut(event)) return;
 
-        event.preventDefault();
-        void toggleFullscreen();
-    });
+            event.preventDefault();
+            event.stopPropagation();
+            void toggleFullscreen();
+        },
+        true,
+    );
 }
 
 export function isFullscreenShortcut(
-    event: Pick<KeyboardEvent, "key" | "repeat" | "ctrlKey" | "metaKey" | "altKey">,
+    event: Pick<
+        KeyboardEvent,
+        "key" | "repeat" | "shiftKey" | "ctrlKey" | "metaKey" | "altKey"
+    >,
 ): boolean {
     return (
         event.key === "Tab" &&
         !event.repeat &&
+        !event.shiftKey &&
         !event.ctrlKey &&
         !event.metaKey &&
         !event.altKey

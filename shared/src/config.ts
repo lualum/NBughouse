@@ -73,11 +73,11 @@ export class GameConfig {
     exhibitorID: string | undefined;
     /** Initial amount of time for the exhibitor in exhibition mode. */
     exhibitorTimeBase: number;
-    /** Initial amount of time for each participant in exhibition mode. */
+    /** Initial amount of time for each Taker in exhibition mode. */
     participantTimeBase: number;
     /** Whether the exhibitor shares one clock across exhibition boards. */
     exhibitorTimeShared: boolean;
-    /** Whether participants share one clock across exhibition boards. */
+    /** Whether Takers share one clock across exhibition boards. */
     participantTimeShared: boolean;
 
     constructor(

@@ -115,6 +115,10 @@ textarea {
    --ui-icon: url("../assets/img/lock.svg");
 }
 
+.ui-icon-flag-triangle-left {
+   --ui-icon: url("../assets/img/flag-triangle-left.svg");
+}
+
 .ui-icon-map-pin {
    --ui-icon: url("../assets/img/map-pin.svg");
 }

@@ -938,6 +938,7 @@ export function updateUIChess(id: number): void {
     updateVisualChessState(id);
 
     const chess = getVisualChess(id).chess;
+    const match = gs.room.game.matches[id];
     const boardElement = document.querySelector<HTMLElement>(
         `.board[data-id="${id}"]`,
     );

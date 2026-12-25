@@ -32,6 +32,7 @@ let scrollBoardsLayout: ScrollBoardLayout[] = [];
 let scrollBoardWidth = 0;
 let scrollBoardGap = 0;
 let scrollBoardMargin = 0;
+let scrollBoardTrailingMargin = 0;
 let scrollViewportWidth = 0;
 let maxScrollLeft = 0;
 let navigationTolerance = 0;
@@ -134,14 +135,21 @@ export function refreshBoardNavigationLayout(
         scrollViewportWidth = 0;
         maxScrollLeft = 0;
         navigationTolerance = 0;
+        scrollBoardMargin = 0;
+        scrollBoardTrailingMargin = 0;
+        scrollControls.area.style.removeProperty("padding-left");
+        scrollControls.area.style.removeProperty("padding-right");
     } else {
         const { area } = scrollControls;
         scrollBoardWidth = width;
         scrollBoardGap = gap;
-        scrollBoardMargin = paddingLeft;
         scrollViewportWidth = area.clientWidth;
+        scrollBoardMargin = Math.max(paddingLeft, (scrollViewportWidth - width) / 2);
+        scrollBoardTrailingMargin = Math.max(paddingRight, (scrollViewportWidth - width) / 2);
+        area.style.paddingLeft = `${scrollBoardMargin}px`;
+        area.style.paddingRight = `${scrollBoardTrailingMargin}px`;
         const lastIndex = matches.length - 1;
-        const contentWidth = getFocusedBoardCenter(lastIndex) + width / 2 + paddingRight;
+        const contentWidth = getFocusedBoardCenter(lastIndex) + width / 2 + scrollBoardTrailingMargin;
         maxScrollLeft = Math.max(0, Math.round(contentWidth) - scrollViewportWidth);
         navigationTolerance = Math.min(scrollTolerance, maxScrollLeft / matches.length / 2);
         const centeredLeft = (index: number) =>

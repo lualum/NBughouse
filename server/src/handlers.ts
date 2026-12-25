@@ -249,6 +249,10 @@ export function setupHandlers(socket: GameSocket): void {
 
         const board = socket.room.game.matches[boardID];
         if (!board || (color !== Color.WHITE && color !== Color.BLACK)) return;
+        if (board.result !== undefined) {
+            socket.emit("move-board-rejected", boardID, move);
+            return;
+        }
 
         const currentTime = Date.now();
         if (
@@ -268,6 +272,7 @@ export function setupHandlers(socket: GameSocket): void {
         if (!isKungFuInitialBoard(socket.room.game.config.initialBoard))
             board.updateTime(currentTime);
         socket.room.game.doMove(boardID, move, currentTime);
+        board.drawOfferBy = undefined;
 
         io.to(socket.room.code).emit(
             "p-moved-board",
@@ -278,26 +283,33 @@ export function setupHandlers(socket: GameSocket): void {
 
         const fowledWinner = board.chess.isFowled(socket.room.game.getMoveRules())
             ? board.getTeam(board.chess.turn) : undefined;
-        const kingWinner =
-            capturedKingWinner ?? socket.room.game.checkKingAccumulation() ?? fowledWinner;
+        const kingWinner = capturedKingWinner ??
+            (socket.room.game.config.simultaneousExhibition
+                ? undefined
+                : socket.room.game.checkKingAccumulation()) ??
+            fowledWinner;
         if (kingWinner) {
             const kingCaptureReason = capturedKingWinner
                 ? "captured the king"
                 : fowledWinner ? "won by fowling (no legal moves)"
                 : "captured all kings";
             const reason = `${kingWinner === Team.BLUE ? "Blue" : "Red"} ${kingCaptureReason}!`;
-            recordCompletedGame(socket.room);
-            socket.room.endRoom(kingWinner, currentTime, reason);
-            io.to(socket.room.code).emit(
-                "ended-room",
-                kingWinner,
-                reason,
-                currentTime,
-            );
-            io.to(socket.room.code).emit(
-                "room-host-updated",
-                socket.room.hostID,
-            );
+            if (socket.room.game.config.simultaneousExhibition)
+                finishSimulBoard(socket.room, boardID, kingWinner, reason, currentTime);
+            else {
+                recordCompletedGame(socket.room);
+                socket.room.endRoom(kingWinner, currentTime, reason);
+                io.to(socket.room.code).emit(
+                    "ended-room",
+                    kingWinner,
+                    reason,
+                    currentTime,
+                );
+                io.to(socket.room.code).emit(
+                    "room-host-updated",
+                    socket.room.hostID,
+                );
+            }
         } else if (
             !socket.room.game.getMoveRules().allowKingCapture &&
             board.chess.isCheckmate()
@@ -306,27 +318,42 @@ export function setupHandlers(socket: GameSocket): void {
             const winner = board.getPlayer(color);
             if (!winner) return;
 
-            const reason = `${getPlayerDisplayName(winner)} won!`;
-            recordCompletedGame(socket.room);
-            socket.room.endRoom(winningTeam, currentTime, reason);
-            io.to(socket.room.code).emit(
-                "ended-room",
-                winningTeam,
-                reason,
-                currentTime,
-            );
-            io.to(socket.room.code).emit(
-                "room-host-updated",
-                socket.room.hostID,
-            );
+            const reason = `Checkmate. ${getPlayerDisplayName(winner)} won!`;
+            if (socket.room.game.config.simultaneousExhibition)
+                finishSimulBoard(socket.room, boardID, winningTeam, reason, currentTime);
+            else {
+                recordCompletedGame(socket.room);
+                socket.room.endRoom(winningTeam, currentTime, reason);
+                io.to(socket.room.code).emit(
+                    "ended-room",
+                    winningTeam,
+                    reason,
+                    currentTime,
+                );
+                io.to(socket.room.code).emit(
+                    "room-host-updated",
+                    socket.room.hostID,
+                );
+            }
         } else {
-            const repeatedBoard = socket.room.game.checkThreefoldRepetition();
+            const repeatedBoard =
+                socket.room.game.config.simultaneousExhibition
+                    ? board.chess.isThreefoldRepetition(
+                        socket.room.game.getMoveRules(),
+                    )
+                        ? boardID
+                        : undefined
+                    : socket.room.game.checkThreefoldRepetition();
             if (repeatedBoard === undefined) return;
             const reason = `Draw by threefold repetition on board ${repeatedBoard + 1}.`;
-            recordCompletedGame(socket.room);
-            socket.room.endRoom(undefined, currentTime, reason);
-            io.to(socket.room.code).emit("ended-room", undefined, reason, currentTime);
-            io.to(socket.room.code).emit("room-host-updated", socket.room.hostID);
+            if (socket.room.game.config.simultaneousExhibition)
+                finishSimulBoard(socket.room, repeatedBoard, undefined, reason, currentTime);
+            else {
+                recordCompletedGame(socket.room);
+                socket.room.endRoom(undefined, currentTime, reason);
+                io.to(socket.room.code).emit("ended-room", undefined, reason, currentTime);
+                io.to(socket.room.code).emit("room-host-updated", socket.room.hostID);
+            }
         }
     });
 
@@ -419,7 +446,12 @@ export function setupHandlers(socket: GameSocket): void {
     });
 
     socket.on("resign-room", () => {
-        if (!socket.room || socket.room.status !== RoomStatus.PLAYING) return;
+        if (
+            !socket.room ||
+            socket.room.status !== RoomStatus.PLAYING ||
+            socket.room.game.config.simultaneousExhibition
+        )
+            return;
 
         const playerTeam = getPlayerTeam(socket);
         if (!playerTeam) return;
@@ -441,6 +473,134 @@ export function setupHandlers(socket: GameSocket): void {
             socket.room.hostID,
         );
     });
+
+    socket.on("resign-simul-board", (boardID: number) => {
+        const room = socket.room;
+        if (
+            !room ||
+            room.status !== RoomStatus.PLAYING ||
+            !room.game.config.simultaneousExhibition ||
+            !Number.isInteger(boardID)
+        )
+            return;
+
+        const match = room.game.matches[boardID];
+        if (!match || match.result !== undefined) return;
+        const playerColor = [Color.WHITE, Color.BLACK].find(
+            (color) => match.getPlayer(color)?.id === socket.player.id,
+        );
+        if (playerColor === undefined) return;
+
+        const winningTeam = match.getTeam(playerColor) === Team.RED
+            ? Team.BLUE
+            : Team.RED;
+        finishSimulBoard(
+            room,
+            boardID,
+            winningTeam,
+            `Resigned by ${getPlayerDisplayName(socket.player)} on board ${boardID + 1}.`,
+            Date.now(),
+        );
+    });
+
+    socket.on("offer-simul-draw", (boardID: number) => {
+        const room = socket.room;
+        if (
+            !room ||
+            room.status !== RoomStatus.PLAYING ||
+            !room.game.config.simultaneousExhibition ||
+            !Number.isInteger(boardID)
+        )
+            return;
+
+        const match = room.game.matches[boardID];
+        if (
+            !match ||
+            match.result !== undefined ||
+            ![Color.WHITE, Color.BLACK].some(
+                (color) => match.getPlayer(color)?.id === socket.player.id,
+            ) ||
+            match.drawOfferBy !== undefined
+        )
+            return;
+
+        match.drawOfferBy = socket.player.id;
+        io.to(room.code).emit("simul-draw-offered", boardID, socket.player.id);
+    });
+
+    socket.on("accept-simul-draw", (boardID: number) => {
+        const room = socket.room;
+        if (
+            !room ||
+            room.status !== RoomStatus.PLAYING ||
+            !room.game.config.simultaneousExhibition ||
+            !Number.isInteger(boardID)
+        )
+            return;
+
+        const match = room.game.matches[boardID];
+        if (
+            !match ||
+            match.result !== undefined ||
+            !match.drawOfferBy ||
+            match.drawOfferBy === socket.player.id ||
+            ![Color.WHITE, Color.BLACK].some(
+                (color) => match.getPlayer(color)?.id === socket.player.id,
+            )
+        )
+            return;
+
+        finishSimulBoard(
+            room,
+            boardID,
+            undefined,
+            `Draw agreed on board ${boardID + 1}.`,
+            Date.now(),
+        );
+    });
+}
+
+export function finishSimulBoard(
+    room: Room,
+    boardID: number,
+    winner: Team | undefined,
+    reason: string,
+    finishedAt: number,
+): void {
+    if (room.game.matches[boardID]?.result !== undefined) return;
+    const roundComplete = room.finishSimulMatch(boardID, winner, finishedAt, reason);
+    if (room.game.matches[boardID]?.result === undefined) return;
+
+    io.to(room.code).emit(
+        "simul-match-ended",
+        boardID,
+        winner,
+        reason,
+        finishedAt,
+    );
+    if (!roundComplete) return;
+
+    const score = getSimulScoreLabel(room);
+    const finalReason = `Simul round complete. ${score}.`;
+    recordCompletedGame(room);
+    room.endRoom(undefined, finishedAt, finalReason);
+    io.to(room.code).emit("ended-room", undefined, finalReason, finishedAt);
+    io.to(room.code).emit("room-host-updated", room.hostID);
+}
+
+function getSimulScoreLabel(room: Room): string {
+    const score = room.getSimulRoundScore();
+    const exhibitor = room.players.get(room.game.config.exhibitorID ?? "");
+    const exhibitorName = exhibitor
+        ? getPlayerDisplayName(exhibitor)
+        : "Master";
+    return `${exhibitorName} ${formatSimulPoints(score.exhibitor)}–${formatSimulPoints(score.takers)} Takers`;
+}
+
+function formatSimulPoints(points: number): string {
+    return points % 1 === 0
+        ? points.toString()
+        : points.toFixed(1);
 }
 
 function handleBotRoomMove(socket: GameSocket, boardID: number, color: Color, move: Move, revision?: number): void {

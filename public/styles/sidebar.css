@@ -183,6 +183,10 @@
    margin: 0 var(--sidebar-margin) var(--sidebar-section-gap);
 }
 
+#player-list:has(+ #simul-score:not([hidden])) {
+   padding-bottom: 0;
+}
+
 .player-item {
    -webkit-user-select: none;
    user-select: none;
@@ -210,6 +214,14 @@
 }
 
 .player-item.teammate {
+   --player-color: var(--blue);
+}
+
+.player-item.simul-master {
+   --player-color: var(--red);
+}
+
+.player-item.simul-taker {
    --player-color: var(--blue);
 }
 
@@ -610,6 +622,7 @@
    --button-color: var(--green);
 
    flex: 1 1 auto;
+   height: 4.4vh;
    padding: 1vh 0;
    font-size: 2vh;
 }
@@ -638,15 +651,66 @@
    color: var(--hidden-text);
 }
 
+#game-action-row {
+   display: none;
+}
+
 #resign-btn {
    --button-color: var(--red);
 
-   display: none;
-   margin: var(--sidebar-section-gap) var(--sidebar-margin) 0
-      var(--sidebar-margin);
+   margin: var(--sidebar-section-gap) var(--sidebar-margin) 0;
    padding: 1vh 0;
    width: calc(100% - (var(--sidebar-margin) * 2));
    font-size: 2vh;
+}
+
+#simul-score {
+   margin: var(--sidebar-section-gap) var(--sidebar-margin);
+   background: transparent;
+   padding: 0;
+   box-shadow: none;
+}
+
+.simul-score-sides {
+   display: flex;
+   align-items: stretch;
+   gap: 0.75vh;
+   width: 100%;
+}
+
+.simul-score-side {
+   display: flex;
+   flex: 1;
+   align-items: center;
+   justify-content: space-between;
+   gap: 0.75vh;
+   height: 4.4vh;
+   padding: 0.25vh 1vh;
+   border-radius: var(--radius-sm);
+   color: var(--text);
+   box-shadow: var(--shadow-bottom);
+}
+
+.simul-score-exhibitor {
+   background: var(--red);
+}
+
+.simul-score-takers {
+   background: var(--blue);
+}
+
+.simul-score-label {
+   color: var(--text);
+   font-size: 1.85vh;
+}
+
+.simul-score-value {
+   color: var(--text);
+   font-size: 1.85vh;
+}
+
+#simul-score[hidden] {
+   display: none;
 }
 
 /* Chat Section */

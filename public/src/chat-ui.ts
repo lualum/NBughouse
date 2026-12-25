@@ -39,7 +39,8 @@ export function updateUIPushChat(message: ChatMessage): void {
     const isGameLifecycleMessage =
         message.id === "server" &&
         (message.message === "The game started." ||
-            /^Team (?:red|blue) won!/.test(message.message));
+            /^Team (?:red|blue) won!/.test(message.message) ||
+            /^Game ended\. Simul round complete\./.test(message.message));
     messageDiv.className = `chat-message ${
         message.id === gs.player.id ? "own" : ""
     } ${message.id === "server" ? "server" : ""} ${

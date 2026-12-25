@@ -21,10 +21,7 @@ import {
     updateUIPushChat,
     getPlayerPlaqueAppearance,
 } from "./chat-ui";
-import {
-    updateStartButton,
-    updateUIPlayerList,
-} from "./sidebar-ui";
+import { updateStartButton, updateUIPlayerList } from "./sidebar-ui";
 import { updateRoomSettingsUI } from "./room-settings-ui";
 import { showError, showMenuScreen } from "./menu-ui";
 import {
@@ -56,6 +53,17 @@ import {
     isBoardFocused,
     scrollToNextOwnedBoardIfFollowing,
 } from "./board-navigation";
+
+function roomBoardElementsNeedRebuild(): boolean {
+    const matches = Array.from(
+        document.querySelectorAll<HTMLElement>("#game-area .match-container"),
+    );
+    const simulMode = String(Boolean(gs.room.game.config.simultaneousExhibition));
+    return matches.length !== gs.room.game.matches.length || matches.some((match) =>
+        match.dataset.simulMode !== simulMode ||
+        (simulMode === "true" && match.dataset.simulPanelVersion !== "4")
+    );
+}
 
 export function initGameSocket(): void {
     gs.game.on("joined-room", (raw: SerializedRoom) => {
@@ -115,12 +123,30 @@ export function initGameSocket(): void {
         if (id === gs.player.id) return;
 
         gs.room.addPlayer(new Player(id, sanitizePlayerName(name)));
-        if (gs.room.hasFinishedGame) updateUIAllPlayers();
+        const simulLobby =
+            gs.room.status === RoomStatus.LOBBY &&
+            gs.room.game.config.simultaneousExhibition;
+        if (simulLobby) {
+            rebuildRoomBoardElements();
+            updateUIAllPlayers();
+            updateUITime();
+            updateBoardLayout();
+        } else if (gs.room.hasFinishedGame) {
+            updateUIAllPlayers();
+        }
         updateUIPlayerList();
     });
 
     gs.game.on("p-left-room", (id: string) => {
         gs.room.removePlayer(id);
+        const simulLobby =
+            gs.room.status === RoomStatus.LOBBY &&
+            gs.room.game.config.simultaneousExhibition;
+        if (simulLobby) {
+            rebuildRoomBoardElements();
+            updateUIAllPlayers();
+            updateBoardLayout();
+        }
         updateUIPlayerList();
         updateBoardPin();
     });
@@ -175,11 +201,7 @@ export function initGameSocket(): void {
 
     gs.game.on("room-settings-updated", (raw: SerializedGame) => {
         gs.room.setGame(raw);
-        const renderedBoardCount = document.querySelectorAll(
-            "#game-area .match-container",
-        ).length;
-        if (renderedBoardCount !== gs.room.game.matches.length)
-            rebuildRoomBoardElements();
+        if (roomBoardElementsNeedRebuild()) rebuildRoomBoardElements();
         updateUIAllBoards();
         updateUIAllPlayers();
         updateUITime();
@@ -194,11 +216,7 @@ export function initGameSocket(): void {
         gs.room.hasFinishedGame = false;
         gs.room.revision = 0;
         gs.room.setGame(raw);
-        const renderedBoardCount = document.querySelectorAll(
-            "#game-area .match-container",
-        ).length;
-        if (renderedBoardCount !== gs.room.game.matches.length)
-            rebuildRoomBoardElements();
+        if (roomBoardElementsNeedRebuild()) rebuildRoomBoardElements();
         for (const match of gs.room.game.matches) match.lastMoveTime = timeStarted;
         clearLastMoves();
         resetLowTimeWarnings();
@@ -232,6 +250,7 @@ export function initGameSocket(): void {
 
             rememberLastMove(boardID, move);
             gs.room.game.doMove(boardID, move, newTime);
+            currentMatch.drawOfferBy = undefined;
             gs.room.revision++;
             if (gs.room.kind === "bot") botTimingTracker.moved(gs.room,boardID,move,Date.now());
 
@@ -246,6 +265,7 @@ export function initGameSocket(): void {
             if (areClientClocksEnabled()) currentMatch.updateTime(Date.now());
             refreshMoveQueues();
             updateUITime();
+            updateUIPlayers(boardID);
             updateUIAllBoards();
             // A duck move only completes the turn after the duck is placed.
             const completedTurn = !currentMatch.chess.duckPending;
@@ -258,11 +278,42 @@ export function initGameSocket(): void {
     );
 
     gs.game.on(
+        "simul-draw-offered",
+        (boardID: number, playerID: string) => {
+            const match = gs.room.game.matches[boardID];
+            if (!match || match.result !== undefined) return;
+            match.drawOfferBy = playerID;
+            updateUIAllPlayers();
+        },
+    );
+
+    gs.game.on(
+        "simul-match-ended",
+        (
+            boardID: number,
+            team: Team | undefined,
+            reason: string,
+            time: number,
+        ) => {
+            gs.room.finishSimulMatch(boardID, team, time, reason);
+            playSound("genericNotify");
+            updateUIAllBoards();
+            updateUIPlayerList();
+            updateUIAllPlayers();
+            updateUITime();
+        },
+    );
+
+    gs.game.on(
         "ended-room",
         (team: Team | undefined, reason: string, time: number) => {
-            playSound("genericNotify");
+            const completedSimulRound =
+                gs.room.game.config.simultaneousExhibition &&
+                gs.room.game.matches.every(match => match.result !== undefined);
+            if (!completedSimulRound) playSound("genericNotify");
             if (team) rememberLatestWinners(team);
             const resultMessage = gs.room.endRoom(team, time, reason);
+            updateUIAllBoards();
             clearBoardInteractions();
             resetLowTimeWarnings();
             endGameUI();

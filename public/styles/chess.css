@@ -23,7 +23,10 @@
 #game-area {
    --square-size: 8.85vh;
    --board-size: calc(var(--square-size) * 8);
-   --plaque-height-board-ratio: 0.05;
+   --plaque-height-board-ratio: 0.07;
+   --pocket-height-board-ratio: 1;
+   --player-ui-height: calc(var(--square-size) * 0.52);
+   --player-ui-radius: calc(var(--square-size) * 0.07345);
    display: flex;
    position: relative;
    flex: 1;
@@ -45,7 +48,8 @@
 #game-area.grid-mode {
    display: grid;
    align-items: center;
-   place-content: safe center;
+   justify-content: safe center;
+   align-content: safe center;
    overflow: hidden;
 }
 
@@ -98,7 +102,6 @@
    flex-direction: column;
    flex-shrink: 0;
    border-radius: var(--radius-lg);
-   background: var(--primary);
    min-width: calc(var(--square-size) * 8);
    min-height: calc(var(--square-size) * 10);
    overflow: visible;
@@ -120,32 +123,120 @@
    min-width: 0;
 }
 
+#game-area .simul-match-container {
+   display: grid;
+   grid-template-columns: repeat(8, var(--square-size)) calc(var(--square-size) * 2);
+   grid-template-rows: repeat(8, var(--square-size));
+   min-height: 0;
+   min-width: 0;
+   margin-block: 0;
+}
+
+.simul-match-container > .board {
+   grid-column: 1 / span 8;
+   grid-row: 1 / span 8;
+}
+
+.simul-board-panel {
+   display: flex;
+   position: relative;
+   flex-direction: column;
+   grid-column: 9;
+   grid-row: 1 / -1;
+   align-self: center;
+   align-items: stretch;
+   justify-content: center;
+   gap: calc(var(--square-size) * 0.12);
+   min-width: 0;
+   padding: calc(var(--square-size) * 0.08);
+   overflow: hidden;
+   border-radius: 0 var(--player-ui-radius) var(--player-ui-radius) 0;
+   background: var(--surface);
+}
+
+.simul-board-actions {
+   display: flex;
+   position: relative;
+   align-items: center;
+   justify-content: center;
+   gap: calc(var(--square-size) * 0.12);
+   flex: 0 0 auto;
+}
+
+.simul-board-actions[hidden] {
+   display: none;
+}
+
+.simul-board-actions button {
+   display: inline-flex;
+   align-items: center;
+   justify-content: center;
+   padding: 0;
+   width: calc(var(--square-size) * 0.58);
+   min-width: 0;
+   height: calc(var(--square-size) * 0.58);
+   border-radius: var(--player-ui-radius);
+   font-size: calc(var(--square-size) * 0.34);
+}
+
+.simul-board-actions.not-own-board button {
+   opacity: 0.35;
+   filter: grayscale(0.5);
+}
+
+.simul-board-draw-btn.draw-offered {
+   --button-color: var(--green);
+}
+
+.simul-draw-symbol {
+   line-height: 1;
+}
+
+.simul-board-panel .simul-clock {
+   width: 100%;
+}
+
+.simul-board-panel .simul-player-name {
+   display: flex;
+   align-items: center;
+   position: relative;
+   left: auto;
+   justify-content: flex-start;
+   padding-block: 0;
+   padding-inline: calc(var(--square-size) * 0.12);
+   width: 100%;
+   min-width: 0;
+   max-width: none;
+   transform: none;
+   text-align: left;
+}
+
 .pocket-row-top {
-   border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+   border-radius: var(--player-ui-radius) var(--player-ui-radius) 0 0;
    box-shadow: inset 0 -0.12vh 0 var(--border-soft);
 }
 
 .pocket-row-bottom {
-   border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+   border-radius: 0 0 var(--player-ui-radius) var(--player-ui-radius);
    box-shadow: inset 0 0.12vh 0 var(--border-soft);
 }
 
 .pocket-row-top .pocket,
 .pocket-row-top .pocket-area {
-   border-radius: var(--radius-lg) 0 0 0;
+   border-radius: var(--player-ui-radius) 0 0 0;
 }
 
 .pocket-row-top .player-info {
-   border-radius: 0 var(--radius-lg) 0 0;
+   border-radius: 0 var(--player-ui-radius) 0 0;
 }
 
 .pocket-row-bottom .pocket,
 .pocket-row-bottom .pocket-area {
-   border-radius: 0 0 0 var(--radius-lg);
+   border-radius: 0 0 0 var(--player-ui-radius);
 }
 
 .pocket-row-bottom .player-info {
-   border-radius: 0 0 var(--radius-lg) 0;
+   border-radius: 0 0 var(--player-ui-radius) 0;
 }
 
 .pocket {
@@ -241,12 +332,13 @@
    position: absolute;
    z-index: 2;
    left: 50%;
-   border-radius: var(--radius-sm);
+   border-radius: var(--player-ui-radius);
    background: var(--primary);
    padding: calc(var(--square-size) * 0.075) calc(var(--square-size) * 0.28);
-   min-width: calc(var(--square-size) * 2.65);
-   height: var(--plaque-height);
-   max-width: calc(100% - (var(--square-size) * 0.32));
+   width: calc(var(--square-size) * 1.8);
+   min-width: calc(var(--square-size) * 1.8);
+   height: calc(var(--square-size) * 0.56);
+   max-width: calc(var(--square-size) * 1.8);
    overflow: hidden;
    color: var(--text);
    font-weight: var(--font-weight-bold);
@@ -309,13 +401,11 @@
 
 .pocket-row-top .player-name-plaque {
    top: 0;
-   border-radius: var(--radius-sm) var(--radius-sm) 0 0;
    transform: translate(-50%, -100%);
 }
 
 .pocket-row-bottom .player-name-plaque {
    bottom: 0;
-   border-radius: 0 0 var(--radius-sm) var(--radius-sm);
    transform: translate(-50%, 100%);
 }
 
@@ -326,6 +416,7 @@
    --board-image: none;
    display: grid;
    position: relative;
+   border-radius: var(--player-ui-radius);
    overflow: hidden;
    box-shadow: inset 0 0 0 0.18vh rgba(0, 0, 0, 0.18);
    grid-template-rows: repeat(8, var(--square-size));
@@ -603,8 +694,9 @@
    display: flex;
    justify-content: center;
    align-items: center;
-   border-radius: var(--radius-sm);
+   border-radius: var(--player-ui-radius);
    padding: 0 calc(var(--square-size) * 0.14);
+   width: calc(var(--square-size) * 1.8);
    height: calc(var(--square-size) * 0.56);
    font-weight: var(--font-weight-bold);
    font-size: calc(var(--square-size) * 0.32);

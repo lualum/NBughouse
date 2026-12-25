@@ -291,13 +291,16 @@
 						draggable="false" />
 				</button>
 			</div>
-			<button id="resign-btn">Resign</button>
+			<div id="game-action-row">
+				<button id="resign-btn" type="button">Resign</button>
+			</div>
 			<div id="sidebar-tabs">
 				<button id="players-tab-btn" class="sidebar-tab button-flat active" type="button">Players</button>
 				<button id="settings-tab-btn" class="sidebar-tab button-flat" type="button">Settings</button>
 			</div>
 			<div id="players-tab-panel" class="sidebar-tab-panel">
 				<div id="player-list"></div>
+				<div id="simul-score" class="player-item" hidden></div>
 				<button id="invite-bot-friends-btn" class="room-settings-more-btn hidden" type="button">Invite Friends
 					+</button>
 				<div id="bot-room-error" role="status" aria-live="polite"></div>
@@ -305,7 +308,7 @@
 			<div id="settings-tab-panel" class="sidebar-tab-panel hidden">
 				<div id="room-settings">
 					<label id="setting-simul-exhibitor-field" class="settings-field hidden">
-						<span>Exhibitor</span>
+						<span>Master</span>
 						<select id="setting-simul-exhibitor"></select>
 					</label>
 					<label id="bot-level-field" class="settings-field hidden">
@@ -331,21 +334,21 @@
 						<span>Shared team clocks</span>
 					</label>
 					<label id="setting-simul-exhibitor-time-field" class="settings-field hidden">
-						<span>Exhibitor time</span>
+						<span>Master time</span>
 						<input type="number" id="setting-simul-exhibitor-time" min="30" max="3600" step="30" />
 					</label>
 					<label id="setting-simul-participant-time-field" class="settings-field hidden">
-						<span>Participant time</span>
+						<span>Taker time</span>
 						<input type="number" id="setting-simul-participant-time" min="30" max="3600" step="30" />
 					</label>
 					<div id="setting-simul-shared-clock-fields" class="simul-shared-clock-fields hidden">
 						<label class="settings-toggle room-settings-toggle shared-clock-toggle">
 							<input type="checkbox" id="setting-simul-exhibitor-shared" />
-							<span>Shared exhibitor</span>
+							<span>Shared master</span>
 						</label>
 						<label class="settings-toggle room-settings-toggle shared-clock-toggle">
 							<input type="checkbox" id="setting-simul-participant-shared" />
-							<span>Shared participant</span>
+							<span>Shared Takers</span>
 						</label>
 					</div>
 					<button id="more-room-settings-btn" class="room-settings-more-btn" type="button"

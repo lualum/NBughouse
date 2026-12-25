@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Color } from "../../shared/src/chess";
 import { Player, PlayerStatus } from "../../shared/src/player";
-import { Room, Team } from "../../shared/src/room";
+import { Room, RoomStatus, Team } from "../../shared/src/room";
 
 test("simul rooms use one board per active opponent and assign the exhibitor to each", () => {
     const host = new Player("host", "Host");
@@ -123,4 +123,51 @@ test("simul clocks use separate role times and share only enabled role clocks", 
     if (secondRedColor === Color.WHITE) second.whiteTime = -100_000;
     else second.blackTime = -100_000;
     assert.equal(room.game.checkTimeout()?.team, Team.RED);
+});
+
+test("simul results are scored per board without ending the entire round", () => {
+    const exhibitor = new Player("host", "Host");
+    const first = new Player("one", "One");
+    const second = new Player("two", "Two");
+    const room = new Room("SCORE", exhibitor.id);
+    for (const player of [exhibitor, first, second]) room.addPlayer(player);
+    room.updateConfig({
+        simultaneousExhibition: true,
+        exhibitorID: exhibitor.id,
+    });
+    assert.equal(room.tryStartRoom(1000), true);
+
+    assert.equal(room.finishSimulMatch(0, Team.BLUE, 2000), false);
+    assert.equal(room.status, RoomStatus.PLAYING);
+    assert.equal(exhibitor.wins, 0);
+    assert.equal(exhibitor.total, 1);
+    assert.equal(first.wins, 1);
+    assert.equal(first.total, 1);
+    assert.equal(second.total, 0);
+    assert.deepEqual(room.getSimulRoundScore(), {
+        exhibitor: 0,
+        takers: 1,
+        completed: 1,
+        total: 2,
+    });
+
+    room.game.matches[1].drawOfferBy = second.id;
+    assert.equal(room.finishSimulMatch(1, undefined, 3000), true);
+    assert.equal(room.game.matches[1].drawOfferBy, undefined);
+    assert.deepEqual(room.getSimulRoundScore(), {
+        exhibitor: 0.5,
+        takers: 1.5,
+        completed: 2,
+        total: 2,
+    });
+
+    const restored = Room.deserialize(room.serialize());
+    assert.equal(restored.game.matches[0].result, Team.BLUE);
+    assert.equal(restored.game.matches[1].result, "draw");
+    assert.equal(restored.getSimulRoundScore().completed, 2);
+
+    room.endRoom(undefined, 4000);
+    assert.equal(room.tryStartRoom(5000), true);
+    assert.equal(room.getSimulRoundScore().completed, 0);
+    assert.ok(room.game.matches.every((match) => match.result === undefined));
 });

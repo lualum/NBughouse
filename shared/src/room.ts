@@ -44,6 +44,8 @@ export interface SerializedMatch {
     blackTime: number;
     queued: { moves: Move[]; color: Color };
     lastMoveTime: number | undefined;
+    whiteMoved?: boolean;
+    blackMoved?: boolean;
     flipped: boolean;
     result?: MatchResult;
     resultReason?: string;
@@ -249,10 +251,13 @@ export class Room {
         this.revision = 0;
         this.startedAt = currentTime;
 
+        const waitForFirstMoves = this.game.config.simultaneousExhibition;
         for (const match of this.game.matches) {
             match.whiteTime = this.getStartingTime(match, Color.WHITE);
             match.blackTime = this.getStartingTime(match, Color.BLACK);
             match.lastMoveTime = currentTime;
+            match.whiteMoved = !waitForFirstMoves;
+            match.blackMoved = !waitForFirstMoves;
             match.queued = { moves: [], color: Color.WHITE };
             match.result = undefined;
             match.resultReason = undefined;
@@ -791,6 +796,9 @@ export class Game {
         currentTime: number = Date.now(),
     ): void {
         const match = this.matches[matchIndex];
+        const moverColor = move.from.loc === "pocket"
+            ? move.from.color
+            : match.chess.getPiece(move.from)?.color;
         const rules = this.getMoveRules();
         for (const board of this.matches) board.chess.recordRepetition(rules);
         const result = match.chess.doMove(
@@ -802,6 +810,7 @@ export class Game {
             this.getPocketCooldownMs(),
         );
         this.moveResultEffects(matchIndex, move, result, currentTime);
+        if (moverColor !== undefined) match.recordMove(moverColor, currentTime);
         // Captures and shared drops can also change another board's pockets.
         for (const board of this.matches) board.chess.recordRepetition(rules);
     }
@@ -1343,6 +1352,8 @@ export class Match {
     blackTime: number;
     queued: { moves: Move[]; color: Color };
     lastMoveTime: number | undefined;
+    whiteMoved: boolean;
+    blackMoved: boolean;
     flipped: boolean; // normal has bottom as white
     result: MatchResult | undefined;
     resultReason: string | undefined;
@@ -1356,6 +1367,8 @@ export class Match {
         this.blackTime = time;
         this.queued = { moves: [], color: Color.WHITE };
         this.lastMoveTime = Date.now();
+        this.whiteMoved = true;
+        this.blackMoved = true;
         this.flipped = flipped;
         this.result = undefined;
         this.resultReason = undefined;
@@ -1373,6 +1386,8 @@ export class Match {
             blackTime: this.blackTime,
             queued: this.queued,
             lastMoveTime: this.lastMoveTime,
+            whiteMoved: this.whiteMoved,
+            blackMoved: this.blackMoved,
             flipped: this.flipped,
             result: this.result,
             resultReason: this.resultReason,
@@ -1391,6 +1406,8 @@ export class Match {
         match.blackTime = data.blackTime;
         match.queued = data.queued;
         match.lastMoveTime = data.lastMoveTime;
+        match.whiteMoved = data.whiteMoved !== false;
+        match.blackMoved = data.blackMoved !== false;
         match.flipped = data.flipped;
         match.result = data.result;
         match.resultReason = data.resultReason;
@@ -1438,12 +1455,26 @@ export class Match {
         }
     }
 
+    hasBothPlayersMoved(): boolean {
+        return this.whiteMoved && this.blackMoved;
+    }
+
+    recordMove(color: Color, currentTime: number = Date.now()): void {
+        const hadBothMoved = this.hasBothPlayersMoved();
+        if (color === Color.WHITE) this.whiteMoved = true;
+        else this.blackMoved = true;
+        if (!hadBothMoved && this.hasBothPlayersMoved())
+            this.lastMoveTime = currentTime;
+    }
+
     updateTime(currentTime: number = Date.now()): void {
         if (!this.lastMoveTime) return;
 
-        const elapsed = currentTime - this.lastMoveTime;
-        if (this.chess.turn) this.whiteTime -= elapsed;
-        else this.blackTime -= elapsed;
+        if (this.hasBothPlayersMoved()) {
+            const elapsed = currentTime - this.lastMoveTime;
+            if (this.chess.turn) this.whiteTime -= elapsed;
+            else this.blackTime -= elapsed;
+        }
 
         this.lastMoveTime = currentTime;
     }

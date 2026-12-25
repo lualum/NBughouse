@@ -125,6 +125,55 @@ test("simul clocks use separate role times and share only enabled role clocks", 
     assert.equal(room.game.checkTimeout()?.team, Team.RED);
 });
 
+test("simul board clocks wait until both players have moved", () => {
+    const host = new Player("host", "Host");
+    const opponents = [new Player("one", "One"), new Player("two", "Two")];
+    const room = new Room("WAIT", host.id);
+    for (const player of [host, ...opponents]) room.addPlayer(player);
+    room.updateConfig({
+        simultaneousExhibition: true,
+        exhibitorID: host.id,
+        exhibitorTimeBase: 120,
+        participantTimeBase: 75,
+    });
+    assert.equal(room.tryStartRoom(1000), true);
+
+    const [first, second] = room.game.matches;
+    const firstWhiteTime = first.whiteTime;
+    const firstBlackTime = first.blackTime;
+    const secondWhiteTime = second.whiteTime;
+    const secondBlackTime = second.blackTime;
+
+    room.game.updateTime(6000);
+    assert.equal(first.whiteTime, firstWhiteTime);
+    assert.equal(first.blackTime, firstBlackTime);
+
+    const whiteMove = {
+        from: { loc: "board" as const, row: 6, col: 4 },
+        to: { loc: "board" as const, row: 4, col: 4 },
+    };
+    const blackMove = {
+        from: { loc: "board" as const, row: 1, col: 4 },
+        to: { loc: "board" as const, row: 3, col: 4 },
+    };
+    room.game.doMove(0, whiteMove, 7000);
+    room.game.updateTime(12000);
+    assert.equal(first.whiteTime, firstWhiteTime);
+    assert.equal(first.blackTime, firstBlackTime);
+
+    const restored = Room.deserialize(room.serialize());
+    restored.game.updateTime(12500);
+    assert.equal(restored.game.matches[0].whiteTime, firstWhiteTime);
+    assert.equal(restored.game.matches[0].blackTime, firstBlackTime);
+
+    room.game.doMove(0, blackMove, 13000);
+    room.game.updateTime(14500);
+    assert.equal(first.whiteTime, firstWhiteTime - 1500);
+    assert.equal(first.blackTime, firstBlackTime);
+    assert.equal(second.whiteTime, secondWhiteTime);
+    assert.equal(second.blackTime, secondBlackTime);
+});
+
 test("simul results are scored per board without ending the entire round", () => {
     const exhibitor = new Player("host", "Host");
     const first = new Player("one", "One");

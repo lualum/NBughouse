@@ -336,6 +336,7 @@ export function setupHandlers(socket: GameSocket): void {
                 );
             }
         } else {
+            const standardDrawRules = supportsStandardDrawRules(socket.room);
             const repeatedBoard =
                 socket.room.game.config.simultaneousExhibition
                     ? board.chess.isThreefoldRepetition(
@@ -344,10 +345,21 @@ export function setupHandlers(socket: GameSocket): void {
                         ? boardID
                         : undefined
                     : socket.room.game.checkThreefoldRepetition();
-            if (repeatedBoard === undefined) return;
-            const reason = `Draw by threefold repetition on board ${repeatedBoard + 1}.`;
+            const fiftyMoveBoard = standardDrawRules && board.chess.isFiftyMoveDraw()
+                ? boardID
+                : undefined;
+            const insufficientBoard = standardDrawRules && board.chess.hasInsufficientMaterial()
+                ? boardID
+                : undefined;
+            const drawnBoard = repeatedBoard ?? fiftyMoveBoard ?? insufficientBoard;
+            if (drawnBoard === undefined) return;
+            const reason = repeatedBoard !== undefined
+                ? `Draw by threefold repetition on board ${drawnBoard + 1}.`
+                : fiftyMoveBoard !== undefined
+                ? `Draw by the 50-move rule on board ${drawnBoard + 1}.`
+                : `Draw by insufficient material on board ${drawnBoard + 1}.`;
             if (socket.room.game.config.simultaneousExhibition)
-                finishSimulBoard(socket.room, repeatedBoard, undefined, reason, currentTime);
+                finishSimulBoard(socket.room, drawnBoard, undefined, reason, currentTime);
             else {
                 recordCompletedGame(socket.room);
                 socket.room.endRoom(undefined, currentTime, reason);
@@ -558,6 +570,15 @@ export function setupHandlers(socket: GameSocket): void {
             Date.now(),
         );
     });
+}
+
+function supportsStandardDrawRules(room: Room): boolean {
+    const initialBoard = room.game.config.initialBoard;
+    const standardLayout = initialBoard === "default" || initialBoard === "random" ||
+        initialBoard.split("+").every(variant => variant === "960");
+    return !room.game.config.simultaneousExhibition &&
+        room.game.matches.length === 1 && standardLayout &&
+        room.game.config.pocketShare === "none";
 }
 
 export function finishSimulBoard(

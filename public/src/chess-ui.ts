@@ -876,7 +876,7 @@ function executeMove(
     if (premove) premovedMoves.add(move);
     visualMoves.set(id, { move, suppressTravel });
 
-    playMoveSound(board.getLegalMoveType(move, premove, rules));
+    if (!premove) playMoveSound(board.getLegalMoveType(move, false, rules));
 
     dropSelectedPiece();
     selected = undefined;
@@ -1432,6 +1432,11 @@ function playMoveSound(type: MoveType): void {
             playSound("move");
             break;
     }
+}
+
+export function playAcceptedPremoveSound(boardID: number, move: Move): void {
+    const board = gs.room.game.matches[boardID]?.chess;
+    if (board) playMoveSound(board.getLegalMoveType(move, false, gs.room.game.getMoveRules()));
 }
 
 export function rememberLastMove(boardID: number, move: Move): void {

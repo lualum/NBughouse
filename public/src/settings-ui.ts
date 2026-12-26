@@ -52,6 +52,7 @@ export function createSettingsSelect(
     if (!select || select.dataset.enhancedPicker === "true") return;
 
     const orderedOptions = orderOptionsForInitialSelection(options, select.value);
+    select.dataset.settingsOptions = JSON.stringify(options);
 
     select.dataset.enhancedPicker = "true";
     select.classList.add("native-hover-select");
@@ -133,6 +134,22 @@ export function createSettingsSelect(
     syncButton();
     picker.append(button, menu);
     select.after(picker);
+}
+
+export function refreshSettingsSelectOptions(
+    select: HTMLSelectElement | null,
+    options: SelectOption[],
+): void {
+    if (!select) return;
+    const signature = JSON.stringify(options);
+    if (select.dataset.settingsOptions === signature) return;
+    if (select.dataset.enhancedPicker === "true") {
+        const picker = select.nextElementSibling;
+        if (picker?.classList.contains("settings-picker")) picker.remove();
+        select.classList.remove("native-hover-select");
+        delete select.dataset.enhancedPicker;
+    }
+    createSettingsSelect(select, options);
 }
 
 export function closeSettingsPickers(scope: ParentNode): void {

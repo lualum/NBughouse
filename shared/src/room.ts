@@ -295,6 +295,7 @@ export class Room {
             if (!player) continue;
             player.total++;
             if (winner === team) player.wins++;
+            else if (winner === undefined) player.wins += 0.5;
         }
 
         return this.game.matches.every((game) => game.result !== undefined);
@@ -414,13 +415,13 @@ export class Room {
             }
         }
 
-        if (winner) {
-            const playersOnTeam = [];
-            for (const match of this.game.matches)
-                playersOnTeam.push(match.getPlayerTeam(winner));
-
+        if (!this.game.config.simultaneousExhibition) {
+            const playersOnTeam = winner
+                ? this.game.matches.map((match) => match.getPlayerTeam(winner))
+                : [];
             for (const player of this.players.values()) {
-                if (playersOnTeam.includes(player)) player.wins++;
+                if (winner && playersOnTeam.includes(player)) player.wins++;
+                else if (!winner) player.wins += 0.5;
                 player.total++;
             }
         }
@@ -619,7 +620,6 @@ export class Room {
         const hasHalfPiece = hasInitialBoardVariant(this.game.config.initialBoard, "half-piece");
         let pocketShare = config.pocketShare;
         if (hasHalfPiece !== hadHalfPiece) pocketShare = hasHalfPiece ? "shared" : "none";
-        if (this.game.config.simultaneousExhibition) pocketShare = "disabled";
         if ((pocketShare === "color" || pocketShare === "shared" || pocketShare === "none" || pocketShare === "disabled") &&
             this.game.config.pocketShare !== pocketShare) {
             this.game.config.pocketShare = pocketShare;
@@ -913,7 +913,7 @@ export class Game {
         if (move.from.loc === "pocket" && move.from.type === PieceType.DUCK) return;
         if (result.captured) {
             if (this.getMoveRules().duck && result.captured.type === PieceType.KING) return;
-            if (this.config.pocketShare !== "disabled") {
+            if (!this.config.simultaneousExhibition && this.config.pocketShare !== "disabled") {
                 const team = this.matches[matchID].getTeam(invertColor(result.captured.color));
                 const recipients = this.config.pocketShare === "none"
                     ? [move.captureRecipient ?? this.getCaptureRecipientBoards(matchID)[0]]
@@ -934,7 +934,7 @@ export class Game {
             }
         }
 
-        if (move.from.loc === "pocket" && this.config.pocketShare !== "none") {
+        if (!this.config.simultaneousExhibition && move.from.loc === "pocket" && this.config.pocketShare !== "none") {
             const team = this.matches[matchID].getTeam(move.from.color);
             for (let index = 0; index < this.matches.length; index++) {
                 const colors = this.config.pocketShare === "shared"

@@ -151,7 +151,7 @@ function setupBotView(): void {
             showError("menu-error", error instanceof Error ? error.message : "Could not load the bot engine.");
         } finally {
             button.disabled = false;
-            button.textContent = "Create Bot Room";
+            button.textContent = "Create bot room";
         }
     });
 
@@ -405,6 +405,7 @@ function setupSettingsView(): void {
         sn.settings.boardNavigationSpeed = Number.parseFloat(navigationSpeedInput.value);
         saveMenuSettings(false);
     });
+
 
     bindMenuSettingCheckbox("#menu-setting-auto-queen", "autoQueen");
     bindMenuSettingCheckbox("#menu-setting-premoves", "premoves", false);

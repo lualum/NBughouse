@@ -9,6 +9,7 @@ export interface SerializedChess {
     blackPocketCooldown?: number;
     turn: Color;
     fullmoveNumber?: number;
+    halfmoveClock?: number;
     duckPending?: boolean;
     whiteCastleShort: boolean;
     whiteCastleLong: boolean;
@@ -46,6 +47,7 @@ export class Chess {
     blackPocketCooldown: number = 0;
     turn: Color = Color.WHITE;
     fullmoveNumber = 1;
+    halfmoveClock = 0;
     /** The active player must place the duck before passing the turn. */
     duckPending = false;
     whiteCastleShort: boolean = true;
@@ -76,6 +78,7 @@ export class Chess {
         chess.blackPocketCooldown = this.blackPocketCooldown;
         chess.turn = this.turn;
         chess.fullmoveNumber = this.fullmoveNumber;
+        chess.halfmoveClock = this.halfmoveClock;
         chess.duckPending = this.duckPending;
         chess.whiteCastleShort = this.whiteCastleShort;
         chess.whiteCastleLong = this.whiteCastleLong;
@@ -109,6 +112,7 @@ export class Chess {
             blackPocketCooldown: this.blackPocketCooldown,
             turn: this.turn,
             fullmoveNumber: this.fullmoveNumber,
+            halfmoveClock: this.halfmoveClock,
             duckPending: this.duckPending,
             whiteCastleShort: this.whiteCastleShort,
             whiteCastleLong: this.whiteCastleLong,
@@ -145,6 +149,7 @@ export class Chess {
         chess.blackPocketCooldown = data.blackPocketCooldown ?? 0;
         chess.turn = data.turn;
         chess.fullmoveNumber = data.fullmoveNumber ?? 1;
+        chess.halfmoveClock = data.halfmoveClock ?? 0;
         chess.duckPending = data.duckPending ?? false;
         chess.whiteCastleShort = data.whiteCastleShort;
         chess.whiteCastleLong = data.whiteCastleLong;
@@ -172,6 +177,7 @@ export class Chess {
         this.blackPocketCooldown = 0;
         this.turn = Color.WHITE;
         this.fullmoveNumber = 1;
+        this.halfmoveClock = 0;
         this.duckPending = false;
         this.whiteCastleShort = true;
         this.whiteCastleLong = true;
@@ -923,6 +929,7 @@ export class Chess {
                     : droppedPiece;
 
             this.removeFromPocket(from.type, from.color);
+            this.halfmoveClock = 0;
             this.enPassantTarget = undefined;
             this.setBoardCooldown(to, currentTime + pieceCooldown);
             this.setPocketCooldown(from.color, currentTime + pocketCooldown);
@@ -960,6 +967,11 @@ export class Chess {
             captured = this.board[captureRow][captureCol];
             this.board[captureRow][captureCol] = undefined;
         }
+
+        if (!premove && !rules.turnless)
+            this.halfmoveClock = piece.type === PieceType.PAWN || captured
+                ? 0
+                : this.halfmoveClock + 1;
 
         // Handle castling
         if (
@@ -1111,6 +1123,25 @@ export class Chess {
     }
 
     isCheck(): boolean { return this.isInCheck(this.turn); }
+
+    isFiftyMoveDraw(): boolean { return this.halfmoveClock >= 100; }
+
+    hasInsufficientMaterial(color?: Color): boolean {
+        const pieces: { type: PieceType; color: Color; squareColor: number }[] = [];
+        for (let row = 0; row < 8; row++) {
+            for (let col = 0; col < 8; col++) {
+                const piece = this.board[row][col];
+                if (piece && piece.type !== PieceType.KING && piece.type !== PieceType.DUCK)
+                    pieces.push({ type: piece.type, color: piece.color, squareColor: (row + col) % 2 });
+            }
+        }
+        const relevant = color === undefined ? pieces : pieces.filter(piece => piece.color === color);
+        if (relevant.some(piece => piece.type === PieceType.PAWN || piece.type === PieceType.ROOK || piece.type === PieceType.QUEEN || piece.type === PieceType.PROMOTED_QUEEN)) return false;
+        if (color !== undefined) return relevant.length <= 1;
+        if (pieces.length <= 1) return true;
+        return pieces.every(piece => piece.type === PieceType.BISHOP) &&
+            pieces.every(piece => piece.squareColor === pieces[0].squareColor);
+    }
 
     isCheckmate(rules: MoveRules = {}): boolean {
         if (rules.duck) return false;

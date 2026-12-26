@@ -28,7 +28,9 @@ import {
     clearBoardInteractions,
     clearLastMoves,
     clearMoveQueue,
+    hasQueuedPremove,
     movesEqual,
+    playAcceptedPremoveSound,
     refreshMoveQueues,
     rejectQueuedMove,
     rememberLastMove,
@@ -135,6 +137,7 @@ export function initGameSocket(): void {
             updateUIAllPlayers();
         }
         updateUIPlayerList();
+        updateBoardPin();
     });
 
     gs.game.on("p-left-room", (id: string) => {
@@ -148,7 +151,6 @@ export function initGameSocket(): void {
             updateBoardLayout();
         }
         updateUIPlayerList();
-        updateBoardPin();
     });
 
     gs.game.on("p-set-name", (id: string, name: string) => {
@@ -242,6 +244,8 @@ export function initGameSocket(): void {
             if (areClientClocksEnabled()) currentMatch.updateTime(newTime);
 
             const queuedMove = currentMatch.queued.moves[0];
+            const acceptedPremove = queuedMove !== undefined &&
+                hasQueuedPremove(boardID) && movesEqual(queuedMove, move);
             if (queuedMove && (rules.turnless || rules.duck ||
                 currentMatch.queued.color === currentMatch.chess.turn)) {
                 if (movesEqual(queuedMove, move)) currentMatch.queued.moves.shift();
@@ -249,6 +253,7 @@ export function initGameSocket(): void {
             }
 
             rememberLastMove(boardID, move);
+            if (acceptedPremove) playAcceptedPremoveSound(boardID, move);
             gs.room.game.doMove(boardID, move, newTime);
             currentMatch.drawOfferBy = undefined;
             gs.room.revision++;

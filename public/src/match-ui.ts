@@ -615,6 +615,7 @@ function updateTimeDisplay(
     timeDifference.textContent = formatTeamTimeDifference(boardID, color, time);
     const playing =
         gs.room.status === RoomStatus.PLAYING &&
+        getMatchInstance(boardID).result === undefined &&
         color === getMatchInstance(boardID).chess.turn;
     updateClockDisplay(timeDisplay, timeValue, time, color, playing);
     playerInfo.classList.toggle("active-player", playing);
@@ -645,7 +646,9 @@ function updateSimulClock(
         value,
         time,
         color,
-        color === getMatchInstance(boardID).chess.turn,
+        gs.room.status === RoomStatus.PLAYING &&
+            getMatchInstance(boardID).result === undefined &&
+            color === getMatchInstance(boardID).chess.turn,
     );
 }
 

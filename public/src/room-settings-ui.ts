@@ -8,7 +8,7 @@ import { hasInitialBoardVariant, isHalfPieceFactor, isKungFuInitialBoard } from 
 import { getPlayerDisplayName, PlayerStatus } from "@shared/player";
 import { RoomStatus } from "@shared/room";
 import { gs } from "./session";
-import { createSettingsSelect, populateSelect, syncHoverPreviewSelect } from "./settings-ui";
+import { createSettingsSelect, populateSelect, refreshSettingsSelectOptions, syncHoverPreviewSelect } from "./settings-ui";
 
 let roomSettingsSaveTimeout: number | undefined;
 const roomSettingsSaveDelay = 300;
@@ -62,7 +62,6 @@ export function initRoomSettingsUI(): void {
             exhibitorID: enabled
                 ? gs.room.game.config.exhibitorID ?? gs.room.hostID ?? gs.player.id
                 : undefined,
-            ...(enabled ? { pocketShare: "disabled" as const } : {}),
         });
     });
     exhibitorSelect?.addEventListener("change", flushRoomSettingsSave);
@@ -188,7 +187,7 @@ export function initRoomSettingsUI(): void {
         [
             { value: "no-check", label: "No check" },
             { value: "no-mate", label: "No mate" },
-            { value: "mate", label: "Allow Mate" },
+            { value: "mate", label: "Allow mate" },
         ],
     );
 
@@ -320,6 +319,12 @@ export function updateRoomSettingsUI(): void {
     syncHoverPreviewSelect(dropAggressionSelect);
     syncHoverPreviewSelect(promotionTypeSelect);
     syncHoverPreviewSelect(pocketShareSelect);
+    refreshSettingsSelectOptions(
+        exhibitorSelect,
+        [...gs.room.players.values()]
+            .filter((player) => !player.isBot && player.status === PlayerStatus.CONNECTED)
+            .map((player) => ({ value: player.id, label: getPlayerDisplayName(player) })),
+    );
 
     const editable = canEditRoomSettings();
     const isBot = gs.room.kind === "bot";

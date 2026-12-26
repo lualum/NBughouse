@@ -9,6 +9,7 @@ import {
     isKungFuInitialBoard,
     kungFuGameLimitSeconds,
 } from "@shared/config";
+import { Color } from "@shared/chess";
 import { getPlayerDisplayName, Player, sanitizePlayerName } from "@shared/player";
 import { RoomStatus, Team } from "@shared/room";
 import path from "node:path";
@@ -200,12 +201,22 @@ setInterval(() => {
                 }
                 const winningTeam =
                     timeout.team === Team.BLUE ? Team.RED : Team.BLUE;
-                const reason = `${getPlayerDisplayName(timeout.player)} timed out.`;
+                const timeoutMatch = room.game.matches[timeout.boardID];
+                const standardDrawRules = room.game.matches.length === 1 &&
+                    room.game.config.pocketShare === "none" &&
+                    ["default", "random", "960"].includes(room.game.config.initialBoard);
+                const canTimeoutWin = !standardDrawRules || !timeoutMatch ||
+                    !timeoutMatch.chess.hasInsufficientMaterial(
+                        timeoutMatch.getTeam(Color.WHITE) === winningTeam ? Color.WHITE : Color.BLACK,
+                    );
+                const reason = canTimeoutWin
+                    ? `${getPlayerDisplayName(timeout.player)} timed out.`
+                    : "Draw: the winning side has insufficient mating material.";
                 recordCompletedGame(room);
-                room.endRoom(winningTeam, undefined, reason);
+                room.endRoom(canTimeoutWin ? winningTeam : undefined, undefined, reason);
                 io.to(code).emit(
                     "ended-room",
-                    winningTeam,
+                    canTimeoutWin ? winningTeam : undefined,
                     reason,
                     currentTime,
                 );

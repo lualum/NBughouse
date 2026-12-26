@@ -44,7 +44,7 @@
 							Create New Room
 						</button>
 						<button id="play-bot-btn" class="game-action-btn" type="button">
-							Create Bot Room
+							Create bot room
 						</button>
 						<button id="join-game-btn" class="game-action-btn secondary-action">
 							Join Room by ID
@@ -223,8 +223,9 @@
 									value="1" />
 							</label>
 							<label class="settings-field settings-range-field">
-								<span>Board navigation speed</span>
-								<input type="range" id="menu-setting-board-navigation-speed" min="0" max="3" step="0.25" value="1" />
+								<span>Navigation speed</span>
+								<input type="range" id="menu-setting-board-navigation-speed" min="0" max="3" step="0.25"
+									value="1" />
 							</label>
 							<div class="settings-toggle-grid">
 								<label class="settings-toggle">
@@ -237,7 +238,7 @@
 								</label>
 								<label class="settings-toggle">
 									<input type="checkbox" id="menu-setting-auto-follow" />
-									<span>Auto Follow</span>
+									<span>Auto follow</span>
 								</label>
 								<label class="settings-toggle">
 									<input type="checkbox" id="menu-setting-board-coords" />
@@ -261,7 +262,7 @@
 								</label>
 								<label class="settings-toggle">
 									<input type="checkbox" id="menu-setting-dual-board-ui" />
-									<span>Dual Board UI</span>
+									<span>Dual board UI</span>
 								</label>
 							</div>
 						</div>
@@ -301,7 +302,7 @@
 			<div id="players-tab-panel" class="sidebar-tab-panel">
 				<div id="player-list"></div>
 				<div id="simul-score" class="player-item" hidden></div>
-				<button id="invite-bot-friends-btn" class="room-settings-more-btn hidden" type="button">Invite Friends
+				<button id="invite-bot-friends-btn" class="room-settings-more-btn hidden" type="button">Invite friends
 					+</button>
 				<div id="bot-room-error" role="status" aria-live="polite"></div>
 			</div>
@@ -317,7 +318,7 @@
 							aria-label="Bot difficulty" />
 					</label>
 					<label id="bot-speed-field" class="settings-field hidden">
-						<span>Speed Level</span>
+						<span>Speed level</span>
 						<input type="number" id="setting-bot-speed" min="1" max="9" step="1" inputmode="numeric"
 							aria-label="Bot speed" />
 					</label>
@@ -329,7 +330,8 @@
 						<span>Time</span>
 						<input type="number" id="setting-time-base" min="30" max="3600" step="30" />
 					</label>
-					<label id="setting-time-shared-field" class="settings-toggle room-settings-toggle shared-clock-toggle">
+					<label id="setting-time-shared-field"
+						class="settings-toggle room-settings-toggle shared-clock-toggle">
 						<input type="checkbox" id="setting-time-shared" />
 						<span>Shared team clocks</span>
 					</label>
@@ -348,7 +350,7 @@
 						</label>
 						<label class="settings-toggle room-settings-toggle shared-clock-toggle">
 							<input type="checkbox" id="setting-simul-participant-shared" />
-							<span>Shared Takers</span>
+							<span>Shared takers</span>
 						</label>
 					</div>
 					<button id="more-room-settings-btn" class="room-settings-more-btn" type="button"
@@ -356,47 +358,50 @@
 						More settings
 					</button>
 					<div id="more-room-settings" class="hidden">
-							<hr class="settings-divider" />
-							<div id="room-variant-buttons" class="room-variant-buttons" role="group" aria-label="Variants">
-							<button class="room-variant-button" type="button" data-initial-board="960" aria-pressed="false"
-								aria-label="Chess960" title="Chess960">
+						<hr class="settings-divider" />
+						<div id="room-variant-buttons" class="room-variant-buttons" role="group" aria-label="Variants">
+							<button class="room-variant-button" type="button" data-initial-board="960"
+								aria-pressed="false" aria-label="Chess960" title="Chess960">
 								<img src="%BASE_URL%assets/img/die-six.svg" alt="" aria-hidden="true" />
 								<span aria-hidden="true">Chess960</span>
 							</button>
-							<button class="room-variant-button" type="button" data-initial-board="koedem" aria-pressed="false"
-								aria-label="Koedem" title="Koedem">
+							<button class="room-variant-button" type="button" data-initial-board="koedem"
+								aria-pressed="false" aria-label="Koedem" title="Koedem">
 								<img src="%BASE_URL%assets/img/chess-king.svg" alt="" aria-hidden="true" />
 								<span aria-hidden="true">Koedem</span>
 							</button>
-							<button class="room-variant-button" type="button" data-initial-board="taijitu" aria-pressed="false"
-								aria-label="Kung Fu" title="Kung Fu">
+							<button class="room-variant-button" type="button" data-initial-board="taijitu"
+								aria-pressed="false" aria-label="Kung Fu" title="Kung Fu">
 								<img src="%BASE_URL%assets/img/taijitu.svg" alt="" aria-hidden="true" />
 								<span aria-hidden="true">Kung Fu</span>
 							</button>
-							<button class="room-variant-button" type="button" data-initial-board="accolade" aria-pressed="false"
-								aria-label="Accolade" title="Combine a knight with a bishop, rook, or queen">
+							<button class="room-variant-button" type="button" data-initial-board="accolade"
+								aria-pressed="false" aria-label="Accolade"
+								title="Combine a knight with a bishop, rook, or queen">
 								<span class="variant-piece-icon piece knight white" aria-hidden="true">
 									<span class="accolade-badge bishop white"></span>
 								</span>
 								<span aria-hidden="true">Accolade</span>
 							</button>
-							<button class="room-variant-button" type="button" data-initial-board="duck" aria-pressed="false"
-								aria-label="Duck" title="Move a piece, then place the blocking duck. Capture the king to win.">
+							<button class="room-variant-button" type="button" data-initial-board="duck"
+								aria-pressed="false" aria-label="Duck"
+								title="Move a piece, then place the blocking duck. Capture the king to win.">
 								<img src="%BASE_URL%assets/img/duck.svg" alt="" aria-hidden="true" />
 								<span aria-hidden="true">Duck</span>
 							</button>
-							<button class="room-variant-button" type="button" data-initial-board="half-piece" aria-pressed="false"
-								aria-label="Half Piece" title="Each capture earns a fraction of a piece in the receiving pocket.">
+							<button class="room-variant-button" type="button" data-initial-board="half-piece"
+								aria-pressed="false" aria-label="Half Piece"
+								title="Each capture earns a fraction of a piece in the receiving pocket.">
 								<img src="%BASE_URL%assets/img/half-piece.svg" alt="" aria-hidden="true" />
 								<span aria-hidden="true">Half Piece</span>
 							</button>
 						</div>
-							<button id="simultaneous-exhibition-btn" class="room-settings-exhibition-button" type="button"
-								aria-pressed="false">
-								<img src="%BASE_URL%assets/img/stack.svg" alt="" aria-hidden="true" />
-								<span>Simultaneous Exhibition</span>
-							</button>
-							<hr class="settings-divider" />
+						<button id="simultaneous-exhibition-btn" class="room-settings-exhibition-button" type="button"
+							aria-pressed="false">
+							<img src="%BASE_URL%assets/img/stack.svg" alt="" aria-hidden="true" />
+							<span>Simultaneous exhibition</span>
+						</button>
+						<hr class="settings-divider" />
 						<label class="settings-field">
 							<span>Bonus</span>
 							<input type="number" id="setting-time-bonus" min="0" max="3600" step="1" />
@@ -438,7 +443,7 @@
 							<select id="setting-drop-aggression">
 								<option value="no-check">No check</option>
 								<option value="no-mate">No mate</option>
-								<option value="mate">Allow Mate</option>
+								<option value="mate">Allow mate</option>
 							</select>
 						</label>
 						<label class="settings-field">
@@ -486,7 +491,7 @@
 					<span class="ui-icon ui-icon-board-layout" aria-hidden="true"></span>
 				</button>
 				<button id="next-owned-board-btn" class="control-btn hidden" type="button"
-					aria-label="Board navigation and follow mode" aria-keyshortcuts="H F" aria-pressed="false"
+					aria-label="Navigation and follow mode" aria-keyshortcuts="H F" aria-pressed="false"
 					title="Jump to your board [H]. Double-click or press F to follow your turns.">
 					<span class="ui-icon ui-icon-map-pin" aria-hidden="true"></span>
 				</button>

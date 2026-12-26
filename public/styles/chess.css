@@ -411,16 +411,20 @@
 
 /* Board */
 .board {
-   --board-light: #e9d7b4;
-   --board-dark: #b18967;
-   --board-image: none;
-   display: grid;
-   position: relative;
-   border-radius: var(--player-ui-radius);
-   overflow: hidden;
-   box-shadow: inset 0 0 0 0.18vh rgba(0, 0, 0, 0.18);
-   grid-template-rows: repeat(8, var(--square-size));
-   grid-template-columns: repeat(8, var(--square-size));
+    --board-light: #e9d7b4;
+    --board-dark: #b18967;
+    --board-image: none;
+    display: grid;
+    position: relative;
+    border-radius: var(--player-ui-radius);
+    overflow: hidden;
+    box-shadow: inset 0 0 0 0.18vh rgba(0, 0, 0, 0.18);
+    grid-template-rows: repeat(8, var(--square-size));
+    grid-template-columns: repeat(8, var(--square-size));
+}
+
+.match-container:not(.simul-match-container) .board {
+    border-radius: 0;
 }
 
 .arrow-annotations {

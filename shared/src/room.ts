@@ -293,9 +293,10 @@ export class Room {
         for (const team of [Team.RED, Team.BLUE]) {
             const player = match.getPlayerTeam(team);
             if (!player) continue;
-            player.total++;
-            if (winner === team) player.wins++;
-            else if (winner === undefined) player.wins += 0.5;
+            const scoredPlayer = this.players.get(player.id) ?? player;
+            scoredPlayer.total++;
+            if (winner === team) scoredPlayer.wins++;
+            else if (winner === undefined) scoredPlayer.wins += 0.5;
         }
 
         return this.game.matches.every((game) => game.result !== undefined);
@@ -453,6 +454,7 @@ export class Room {
         let timeBaseChanged = false;
         let initialBoardChanged = false;
         let halfPieceFactorChanged = false;
+        let simulChanged = false;
         const hadHalfPiece = hasInitialBoardVariant(this.game.config.initialBoard, "half-piece");
 
         if (
@@ -559,6 +561,7 @@ export class Room {
                     config.simultaneousExhibition;
                 changed = true;
                 timeBaseChanged = true;
+                simulChanged = true;
             }
         }
 
@@ -620,6 +623,7 @@ export class Room {
         const hasHalfPiece = hasInitialBoardVariant(this.game.config.initialBoard, "half-piece");
         let pocketShare = config.pocketShare;
         if (hasHalfPiece !== hadHalfPiece) pocketShare = hasHalfPiece ? "shared" : "none";
+        if (this.game.config.simultaneousExhibition) pocketShare = "disabled";
         if ((pocketShare === "color" || pocketShare === "shared" || pocketShare === "none" || pocketShare === "disabled") &&
             this.game.config.pocketShare !== pocketShare) {
             this.game.config.pocketShare = pocketShare;
@@ -709,6 +713,11 @@ export class Room {
         if (initialBoardChanged || (halfPieceFactorChanged && hasHalfPiece))
             this.resetLobbyMatches();
         else if (!matchNumChanged && timeBaseChanged) this.updateLobbyMatchTimes();
+        if (simulChanged && this.status === RoomStatus.LOBBY)
+            for (const match of this.game.matches) {
+                match.removePlayer(Color.WHITE);
+                match.removePlayer(Color.BLACK);
+            }
 
         return true;
     }

@@ -604,6 +604,10 @@ export function finishSimulBoard(
         reason,
         finishedAt,
     );
+    io.to(room.code).emit(
+        "joined-room",
+        room.serialize(),
+    );
     // Board results are independent: a single loss or a majority on the
     // remaining boards must not end the round before every board is complete.
     if (!allBoardsFinished) return;

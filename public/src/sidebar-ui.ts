@@ -403,7 +403,7 @@ export function updateUIPlayerList(): void {
                 crown.alt = "Winner";
                 statsDiv.append(crown);
             }
-            scoreText.textContent = `${player.wins}/${player.total}`;
+            scoreText.textContent = `${formatRoundPoints(player.wins)}/${player.total}`;
             statsDiv.append(scoreText);
 
             if (isTrueSpectator) {

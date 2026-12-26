@@ -151,7 +151,7 @@ function setupBotView(): void {
             showError("menu-error", error instanceof Error ? error.message : "Could not load the bot engine.");
         } finally {
             button.disabled = false;
-            button.textContent = "Create bot room";
+            button.textContent = "Create Bot Room";
         }
     });
 

@@ -318,6 +318,7 @@ export function initGameSocket(): void {
             if (!completedSimulRound) playSound("genericNotify");
             if (team) rememberLatestWinners(team);
             const resultMessage = gs.room.endRoom(team, time, reason);
+            updateRoomSettingsUI();
             updateUIAllBoards();
             clearBoardInteractions();
             resetLowTimeWarnings();

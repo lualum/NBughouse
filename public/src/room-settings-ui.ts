@@ -64,7 +64,13 @@ export function initRoomSettingsUI(): void {
                 : undefined,
         });
     });
-    exhibitorSelect?.addEventListener("change", flushRoomSettingsSave);
+    exhibitorSelect?.addEventListener("change", () => {
+        if (!canEditRoomSettings() || !gs.room?.game.config.simultaneousExhibition)
+            return;
+        const exhibitorID = exhibitorSelect.value;
+        if (!exhibitorID) return;
+        gs.game.send("update-room-settings", { exhibitorID });
+    });
 
     for (const selector of [
         "#setting-match-num",

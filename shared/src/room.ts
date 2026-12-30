@@ -1375,6 +1375,7 @@ function shuffle<T>(items: T[], random: () => number): T[] {
 }
 
 export class Match {
+    private static readonly premoveRefundLimitMs = 200;
     chess: Chess;
     whitePlayer: Player | undefined;
     blackPlayer: Player | undefined;
@@ -1499,13 +1500,16 @@ export class Match {
             this.lastMoveTime = currentTime;
     }
 
-    updateTime(currentTime: number = Date.now()): void {
+    updateTime(currentTime: number = Date.now(), premove = false): void {
         if (!this.lastMoveTime) return;
 
         if (this.hasBothPlayersMoved()) {
             const elapsed = currentTime - this.lastMoveTime;
-            if (this.chess.turn) this.whiteTime -= elapsed;
-            else this.blackTime -= elapsed;
+            const charged = premove
+                ? Math.max(0, elapsed - Match.premoveRefundLimitMs)
+                : elapsed;
+            if (this.chess.turn) this.whiteTime -= charged;
+            else this.blackTime -= charged;
         }
 
         this.lastMoveTime = currentTime;

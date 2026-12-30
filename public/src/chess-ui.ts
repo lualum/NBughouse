@@ -777,7 +777,8 @@ export function refreshMoveQueues(): void {
             case "send":
                 if (pendingCapture?.move === move) closeCaptureRecipientDialog();
                 sentQueuedMoves.add(move);
-                gs.game.send("move-board", id, match.queued.color, move);
+                gs.game.send("move-board", id, match.queued.color, move,
+                    premovedMoves.has(move));
                 break;
         }
     }

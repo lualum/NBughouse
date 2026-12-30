@@ -240,10 +240,10 @@ export function setupHandlers(socket: GameSocket): void {
         },
     );
 
-    socket.on("move-board", (boardID: number, color: Color, move: Move) => {
+    socket.on("move-board", (boardID: number, color: Color, move: Move, premove = false) => {
         if (!socket.room || socket.room.status !== RoomStatus.PLAYING) return;
         if (socket.room.kind === "bot") {
-            handleBotRoomMove(socket, boardID, color, move);
+            handleBotRoomMove(socket, boardID, color, move, premove);
             return;
         }
 
@@ -257,6 +257,7 @@ export function setupHandlers(socket: GameSocket): void {
         const currentTime = Date.now();
         if (
             board.getPlayer(color)?.id !== socket.player.id ||
+            (premove !== true && premove !== false) ||
             !board.chess.isLegal(move, false, socket.room.game.getMoveRules()) ||
             board.chess.getPiece(move.from)?.color !== color ||
             !socket.room.game.canMove(boardID, move, currentTime)
@@ -270,7 +271,7 @@ export function setupHandlers(socket: GameSocket): void {
             move,
         );
         if (!isKungFuInitialBoard(socket.room.game.config.initialBoard))
-            board.updateTime(currentTime);
+            board.updateTime(currentTime, premove);
         socket.room.game.doMove(boardID, move, currentTime);
         board.drawOfferBy = undefined;
 
@@ -279,6 +280,7 @@ export function setupHandlers(socket: GameSocket): void {
             boardID,
             move,
             currentTime,
+            premove,
         );
 
         const fowledWinner = board.chess.isFowled(socket.room.game.getMoveRules())
@@ -371,7 +373,7 @@ export function setupHandlers(socket: GameSocket): void {
 
     socket.on("bot-move", (boardID: number, color: Color, move: Move, revision: number) => {
         if (!Number.isInteger(revision)) return;
-        handleBotRoomMove(socket, boardID, color, move, revision);
+        handleBotRoomMove(socket, boardID, color, move, false, revision);
     });
 
     socket.on("bot-engine-error", () => {
@@ -635,17 +637,17 @@ function formatSimulPoints(points: number): string {
         : points.toFixed(1);
 }
 
-function handleBotRoomMove(socket: GameSocket, boardID: number, color: Color, move: Move, revision?: number): void {
+function handleBotRoomMove(socket: GameSocket, boardID: number, color: Color, move: Move, premove = false, revision?: number): void {
     const room = socket.room;
     if (!room || room.kind !== "bot") return;
     const now = Date.now();
-    const result = submitBotRoomMove(room, socket.player.id, boardID, color, move, now, revision);
+    const result = submitBotRoomMove(room, socket.player.id, boardID, color, move, revision, premove);
     if (!result) {
         if (room.hostID === socket.player.id || revision === undefined)
             socket.emit("joined-room", room.serialize());
         return;
     }
-    if (result.moved) io.to(room.code).emit("p-moved-board", boardID, move, now);
+    if (result.moved) io.to(room.code).emit("p-moved-board", boardID, move, now, premove);
     if (result.end) {
         room.endRoom(result.end.winner, now, result.end.reason);
         io.to(room.code).emit("ended-room", result.end.winner, result.end.reason, now);

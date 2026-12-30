@@ -234,14 +234,14 @@ export function initGameSocket(): void {
 
     gs.game.on(
         "p-moved-board",
-        (boardID: number, move: Move, newTime: number) => {
+        (boardID: number, move: Move, newTime: number, premove = false) => {
             const currentMatch = gs.room.game.matches[boardID];
             const rules = gs.room.game.getMoveRules();
             const moverColor = currentMatch.chess.getPiece(move.from)?.color;
             const isOwnMove = moverColor !== undefined &&
                 currentMatch.getPlayer(moverColor)?.id === gs.player.id;
             const hadTurnBeforeMove = getTurnBoardIDs().length > 0;
-            if (areClientClocksEnabled()) currentMatch.updateTime(newTime);
+            if (areClientClocksEnabled()) currentMatch.updateTime(newTime, premove);
 
             const queuedMove = currentMatch.queued.moves[0];
             const acceptedPremove = queuedMove !== undefined &&

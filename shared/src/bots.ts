@@ -149,7 +149,7 @@ export interface BotMoveResult {
 /** The same authority checks and rules run locally and in friends sessions. */
 export function submitBotRoomMove(
     room: Room, actorID: string, boardID: number, color: Color,
-    move: Move, now: number, botRevision?: number,
+    move: Move, now: number, botRevision?: number, premove = false,
 ): BotMoveResult | undefined {
     if (room.kind !== "bot" || room.status !== RoomStatus.PLAYING ||
         !Number.isInteger(boardID) || (color !== Color.WHITE && color !== Color.BLACK) ||
@@ -163,7 +163,8 @@ export function submitBotRoomMove(
     if (match.chess.turn !== color || match.chess.getPiece(move.from)?.color !== color ||
         !match.chess.isLegal(move, false, room.game.getMoveRules()) ||
         !room.game.canMove(boardID, move, now)) return;
-    room.game.updateTime(now);
+    for (const board of room.game.matches)
+        board.updateTime(now, board === match && premove);
     const timeout = room.game.checkTimeout();
     if (timeout) return { moved: false, end: {
         winner: timeout.team === Team.RED ? Team.BLUE : Team.RED, reason: "Time expired.",

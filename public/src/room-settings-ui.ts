@@ -344,7 +344,7 @@ export function updateRoomSettingsUI(): void {
     const simulButton = document.querySelector<HTMLButtonElement>("#simultaneous-exhibition-btn");
     simulButton?.setAttribute("aria-pressed", simul.toString());
     if (simulButton) simulButton.disabled = !editable || isBot;
-    exhibitorSelect.disabled = !editable || isBot || !simul;
+    exhibitorSelect.disabled = false;
     syncHoverPreviewSelect(exhibitorSelect);
     document.querySelector("#more-room-settings-btn")?.classList.toggle("hidden", isBot);
     document.querySelector("#simultaneous-exhibition-btn")?.classList.toggle("hidden", isBot);

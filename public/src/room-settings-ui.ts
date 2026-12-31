@@ -107,7 +107,6 @@ export function initRoomSettingsUI(): void {
         "#setting-promotion-type",
         "#setting-pawn-drop-ranks",
         "#setting-pocket-share",
-        "#setting-simul-exhibitor",
     ])
         document
             .querySelector(selector)
@@ -346,6 +345,7 @@ export function updateRoomSettingsUI(): void {
     simulButton?.setAttribute("aria-pressed", simul.toString());
     if (simulButton) simulButton.disabled = !editable || isBot;
     exhibitorSelect.disabled = !editable || isBot || !simul;
+    syncHoverPreviewSelect(exhibitorSelect);
     document.querySelector("#more-room-settings-btn")?.classList.toggle("hidden", isBot);
     document.querySelector("#simultaneous-exhibition-btn")?.classList.toggle("hidden", isBot);
     const botLevelInput = document.querySelector<HTMLInputElement>("#setting-bot-level")!;
@@ -550,7 +550,7 @@ function saveRoomSettings(): void {
         pocketShare: pocketShareSelect.value as PocketShare,
         simultaneousExhibition: gs.room.game.config.simultaneousExhibition,
         exhibitorID: gs.room.game.config.simultaneousExhibition
-            ? document.querySelector<HTMLSelectElement>("#setting-simul-exhibitor")?.value
+            ? gs.room.game.config.exhibitorID
             : undefined,
         ...(gs.room.game.config.simultaneousExhibition
             ? {

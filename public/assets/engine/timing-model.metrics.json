@@ -1,0 +1,41 @@
+{
+  "train_seen": 3000000,
+  "val": {
+    "count": 50000,
+    "nll": 5.45343571599039,
+    "mae_p50_seconds": 10.476266121292635,
+    "pinball_p90": 5.358231587803325,
+    "coverage_p90": 0.65562
+  },
+  "test": {
+    "count": 50000,
+    "nll": 5.368703379867489,
+    "mae_p50_seconds": 10.368196332562693,
+    "pinball_p90": 5.229663634015376,
+    "coverage_p90": 0.65852
+  },
+  "config": {
+    "level": "human_fics",
+    "epochs": 1,
+    "max_train_events": 3000000,
+    "max_eval_events": 50000,
+    "lr": 0.01,
+    "n_components": 3,
+    "history_len": 4,
+    "seed": 7,
+    "feature_config": {
+      "history_len": 4,
+      "include_history": true
+    },
+    "model_config": {
+      "n_components": 3,
+      "lr": 0.01,
+      "l2": 1e-06,
+      "min_sigma": 0.05,
+      "max_sigma": 2.5,
+      "seed": 7,
+      "num_buckets": 65536,
+      "use_feature_hashing": true
+    }
+  }
+}

@@ -38,19 +38,28 @@ export async function prepareBotEngine(): Promise<void> {
     const current = engine ??= new BotEngine();
     const currentTiming = timingModel ??= loadBotTimingModel((timingAbort = new AbortController()).signal);
     const currentTimingAbort = timingAbort;
-    try {
-        const [,model] = await Promise.all([current.load(), currentTiming]);
-        scheduler.setTimingModel(model);
+    const [engineResult, timingResult] = await Promise.allSettled([current.load(), currentTiming]);
+    if (engineResult.status === "rejected") {
+        if (engine === current) engine = undefined;
+        current.dispose();
+        currentTimingAbort?.abort();
+        if (timingModel === currentTiming) timingModel = undefined;
+        void currentTiming.then(model => model.dispose()).catch(() => {});
+        throw engineResult.reason;
     }
-    catch (error) {
+    if (timingResult.status === "fulfilled") {
+        scheduler.setTimingModel(timingResult.value);
+    } else {
+        const error = timingResult.reason;
+        console.warn("Bot timing model failed to load; using fallback delay.", error);
         if (timingModel === currentTiming) timingModel = undefined;
         currentTimingAbort?.abort();
         void currentTiming.then(model => model.dispose()).catch(() => {});
-        if (engine === current) {
-            current.dispose();
-            engine = undefined;
-        }
-        throw error;
+        scheduler.setTimingModel({
+            hasPrediction: () => true,
+            prepare: async () => {},
+            sample: (_f: any, _s: any, _r: any, elapsed: number) => ({ mode: "immediate", seconds: Math.max(0, 0.05 - elapsed) }),
+        } as any);
     }
 }
 

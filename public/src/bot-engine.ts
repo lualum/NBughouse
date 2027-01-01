@@ -19,14 +19,18 @@ export class BotEngine {
                 pending.resolve(line);
             }
         };
-        this.worker.onerror = () => this.fail(new Error("Sjeng could not start. Please reload and try again."));
+        this.worker.onerror = event => {
+            event.preventDefault();
+            const detail = event.message || "Worker script failed to load or crashed.";
+            this.fail(new Error(`Bot worker failed: ${detail}`));
+        };
         this.ready = this.initialize();
     }
 
     private waitFor(matches: (line: string) => boolean, timeout = 15_000): Promise<string> {
         if (this.disposed) return Promise.reject(new Error("Bot engine stopped."));
         return new Promise((resolve, reject) => {
-            const timer = setTimeout(() => this.fail(new Error("Sjeng timed out.")), timeout);
+            const timer = setTimeout(() => this.fail(new Error("Fairy-Stockfish timed out.")), timeout);
             this.waiting = { matches, resolve, reject, timer };
         });
     }
@@ -41,15 +45,15 @@ export class BotEngine {
         await this.ready;
         if (this.disposed) throw new Error("Bot engine stopped.");
         const depth = BOT_DEPTHS[level - 1];
-        if (depth === undefined) throw new Error("Invalid Sjeng difficulty level.");
-        if (!moves.length) throw new Error("Sjeng needs at least one legal move.");
+        if (depth === undefined) throw new Error("Invalid Fairy-Stockfish difficulty level.");
+        if (!moves.length) throw new Error("Fairy-Stockfish needs at least one legal move.");
         if (moves.length === 1) return moves[0];
         const best = this.waitFor(line => line.startsWith("bestmove "), 5_000);
         // One search at a time, with a short budget to leave room for other boards.
         const milliseconds = Math.max(1, Math.floor(Math.min(300, timeBudget)));
         this.worker.postMessage({ type: "search", fen, depth, moves, milliseconds });
         const move = (await best).split(/\s+/)[1];
-        if (!moves.includes(move)) throw new Error("Sjeng returned an unsupported move.");
+        if (!moves.includes(move)) throw new Error("Fairy-Stockfish returned an unsupported move.");
         return move;
     }
 
